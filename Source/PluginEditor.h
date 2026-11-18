@@ -35,6 +35,7 @@ private:
     void updateFromProcessor();
     void updateModuleVisuals();
     void updateMeters();
+    void updateGainMatchLabel();
     void showKnobMenu(CrushJoints::KnobSlider& slider, const juce::String& parameterID);
     void applyKnobDragMode();
     void layoutContent();
@@ -66,6 +67,12 @@ private:
     CrushJoints::LevelMeter outputMeter;
 
     // GUI Components
+    juce::GroupComponent gainGroup;
+    juce::Label inputTrimLabel;
+    CrushJoints::KnobSlider inputTrimSlider;
+    juce::ToggleButton gainMatchButton;
+    juce::Label gainMatchLabel;
+
     juce::GroupComponent distortionGroup;
     juce::Label tubeLabel;
     juce::Label mechLabel;
@@ -106,11 +113,13 @@ private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
+    std::unique_ptr<SliderAttachment> inputTrimAttachment;
     std::unique_ptr<SliderAttachment> tubeAttachment, mechAttachment;
     std::unique_ptr<SliderAttachment> cutoffAttachment, resAttachment;
     std::unique_ptr<SliderAttachment> amountAttachment;
     std::unique_ptr<SliderAttachment> volumeAttachment, mixAttachment;
 
+    std::unique_ptr<ButtonAttachment> gainMatchAttachment;
     std::unique_ptr<ButtonAttachment> tubeOnAttachment, lpfOnAttachment;
     std::unique_ptr<ButtonAttachment> phatAttachment, boomAttachment, compOnAttachment, masterOnAttachment;
 

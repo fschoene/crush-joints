@@ -30,6 +30,8 @@ namespace CrushJoints
         bool masterOn = true;
         PresetCategory category = PresetCategory::crushClone;
         bool boom = false;
+        float inputTrim = 0.0f;
+        bool gainMatch = false;
     };
 
     /**

@@ -68,7 +68,11 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
                 // Master parameters
                 std::make_unique<juce::AudioParameterFloat>("volume", "Volume", -24.0f, 12.0f, 0.0f),
                 std::make_unique<juce::AudioParameterFloat>("mix", "Mix", 0.0f, 1.0f, 1.0f),
-                std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("master_on", "Master On", true))
+                std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("master_on", "Master On", true)),
+
+                // Gain staging
+                std::make_unique<juce::AudioParameterFloat>("input_trim", "Input Trim", -24.0f, 24.0f, 0.0f),
+                std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("gain_match", "Gain Match", false))
            }),
       presets(userPresetFile)
 {
@@ -89,12 +93,14 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
     volumeParam = (juce::AudioParameterFloat*)apvts.getParameter("volume");
     mixParam = (juce::AudioParameterFloat*)apvts.getParameter("mix");
     masterOnParam = (juce::AudioParameterChoice*)apvts.getParameter("master_on");
+    inputTrimParam = (juce::AudioParameterFloat*)apvts.getParameter("input_trim");
+    gainMatchParam = (juce::AudioParameterChoice*)apvts.getParameter("gain_match");
     
     parameterRefs = {
         tubeParam, mechParam, tubeOnParam,
         cutoffParam, resParam, lpfOnParam,
         amountParam, phatParam, boomParam, compOnParam,
-        volumeParam, mixParam, masterOnParam
+        volumeParam, mixParam, masterOnParam, inputTrimParam, gainMatchParam
     };
 
     // Initialize presets, A/B snapshots and parameter locks.
@@ -184,6 +190,8 @@ void CrushJointsAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     outputPeak.store(0.0f);
     inputClipped.store(false);
     outputClipped.store(false);
+    gainMatchCurrent = 1.0f;
+    gainMatchDb.store(0.0f);
 
     // No oversampling in the current signal path, so the plugin reports no
     // added latency.
@@ -227,8 +235,21 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     }
 
     float inputBlockPeak = 0.0f;
+    double inputSumSquares = 0.0;
+
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+    {
         inputBlockPeak = juce::jmax(inputBlockPeak, buffer.getMagnitude(ch, 0, numSamples));
+
+        const auto* samples = buffer.getReadPointer(ch);
+        for (int i = 0; i < numSamples; ++i)
+            inputSumSquares += static_cast<double>(samples[i]) * samples[i];
+    }
+
+    const float inputRms = buffer.getNumChannels() > 0 && numSamples > 0
+                               ? static_cast<float>(std::sqrt(
+                                     inputSumSquares / (buffer.getNumChannels() * numSamples)))
+                               : 0.0f;
 
     // Push the current parameter values into the DSP modules.
     distortion.setTubeAmount(tubeParam->get());
@@ -261,12 +282,54 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         dryBuffer.makeCopyOf(buffer, true);
     }
 
+    // Input trim is a pre-chain gain for the wet path only, so Master bypass
+    // and the dry side of Mix stay untouched.
+    buffer.applyGain(juce::Decibels::decibelsToGain(inputTrimParam->get()));
+
     // Complete signal chain, as measured on the original:
     // Mech -> Filter -> Tube -> Compressor -> Master
     distortion.processMech(buffer);
     filter.processBlock(buffer);
     distortion.processTube(buffer);
     compressor.processBlock(buffer);
+
+    // Gain Match compensates the wet chain against the raw input level. It is
+    // applied before Master, so Mix, Volume and the hard clip still act as
+    // usual.
+    {
+        double wetSumSquares = 0.0;
+
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        {
+            const auto* samples = buffer.getReadPointer(ch);
+            for (int i = 0; i < numSamples; ++i)
+                wetSumSquares += static_cast<double>(samples[i]) * samples[i];
+        }
+
+        const float wetRms = buffer.getNumChannels() > 0 && numSamples > 0
+                                 ? static_cast<float>(std::sqrt(
+                                       wetSumSquares / (buffer.getNumChannels() * numSamples)))
+                                 : 0.0f;
+
+        float target = 1.0f;
+
+        if (isOn(gainMatchParam) && inputRms > 1.0e-5f && wetRms > 1.0e-6f)
+            target = juce::jlimit(0.063f, 15.849f, inputRms / wetRms);
+
+        const float smoothing = numSamples > 0
+                                    ? 1.0f - std::exp(-static_cast<float>(numSamples)
+                                                      / (0.30f * static_cast<float>(meterSampleRate)))
+                                    : 1.0f;
+
+        gainMatchCurrent += (target - gainMatchCurrent) * smoothing;
+
+        if (std::abs(gainMatchCurrent - 1.0f) < 1.0e-5f)
+            gainMatchCurrent = 1.0f;
+
+        buffer.applyGain(gainMatchCurrent);
+        gainMatchDb.store(juce::Decibels::gainToDecibels(gainMatchCurrent, -60.0f));
+    }
+
     master.processBlock(buffer, needsDrySignal ? &dryBuffer : nullptr);
 
     float outputBlockPeak = 0.0f;
@@ -302,6 +365,11 @@ void CrushJointsAudioProcessor::clearClipIndicators() noexcept
 {
     inputClipped.store(false);
     outputClipped.store(false);
+}
+
+float CrushJointsAudioProcessor::getGainMatchDb() const noexcept
+{
+    return gainMatchDb.load();
 }
 
 //==============================================================================
@@ -699,6 +767,8 @@ void CrushJointsAudioProcessor::applyPreset(const CrushJoints::Preset& preset)
     *volumeParam   = preset.volume;
     *mixParam      = preset.mix;
     *masterOnParam = preset.masterOn ? 1 : 0;
+    *inputTrimParam = preset.inputTrim;
+    *gainMatchParam = preset.gainMatch ? 1 : 0;
 }
 
 CrushJoints::Preset CrushJointsAudioProcessor::captureAsPreset(const juce::String& name) const
@@ -718,6 +788,8 @@ CrushJoints::Preset CrushJointsAudioProcessor::captureAsPreset(const juce::Strin
     preset.volume = volumeParam->get();
     preset.mix = mixParam->get();
     preset.masterOn = isOn(masterOnParam);
+    preset.inputTrim = inputTrimParam->get();
+    preset.gainMatch = isOn(gainMatchParam);
     preset.category = CrushJoints::PresetCategory::user;
     return preset;
 }

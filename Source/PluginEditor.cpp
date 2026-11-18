@@ -150,6 +150,28 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     addToContent(inputMeter);
     addToContent(outputMeter);
 
+    // ---- Gain staging --------------------------------------------------------
+    gainGroup.setText("GAIN");
+    addToContent(gainGroup);
+
+    configureKnob(inputTrimSlider, "Input trim before the effect chain");
+    configureLabel(inputTrimLabel, "IN TRIM");
+    addToContent(inputTrimSlider);
+    addToContent(inputTrimLabel);
+
+    configureToggle(gainMatchButton, "MATCH");
+    gainMatchButton.setTooltip("Match the output level to the input level");
+    addToContent(gainMatchButton);
+
+    gainMatchLabel.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+    gainMatchLabel.setJustificationType(juce::Justification::centred);
+    gainMatchLabel.setColour(juce::Label::textColourId, CrushJoints::CrushJointsLookAndFeel::dimText);
+    gainMatchLabel.setText("MATCH OFF", juce::dontSendNotification);
+    addToContent(gainMatchLabel);
+
+    inputTrimAttachment = std::make_unique<SliderAttachment>(apvts, "input_trim", inputTrimSlider);
+    gainMatchAttachment = std::make_unique<ButtonAttachment>(apvts, "gain_match", gainMatchButton);
+
     // ---- Distortion ----------------------------------------------------------
     distortionGroup.setText("DISTORTION");
     addToContent(distortionGroup);
@@ -250,6 +272,15 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     };
     volumeSlider.updateText();
 
+    inputTrimSlider.textFromValueFunction = [](double value)
+    {
+        if (std::abs(value) < 0.05)
+            value = 0.0;
+
+        return juce::String(value, 1);
+    };
+    inputTrimSlider.updateText();
+
     auto hookReadout = [this](juce::Slider& slider, const juce::String& name)
     {
         slider.onValueChange = [this, &slider, name]
@@ -271,6 +302,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
         button.onStateChange = [this] { updateModuleVisuals(); };
     };
 
+    hookToggleReadout(gainMatchButton, "GAIN MATCH");
     hookToggleReadout(tubeOnButton, "DISTORTION");
     hookToggleReadout(lpfOnButton, "FILTER");
     hookToggleReadout(compOnButton, "COMPRESSOR");
@@ -278,6 +310,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     hookToggleReadout(boomButton, "BOOM");
     hookToggleReadout(masterOnButton, "MASTER");
 
+    hookReadout(inputTrimSlider, "IN TRIM");
     hookReadout(tubeSlider, "TUBE");
     hookReadout(mechSlider, "MECH");
     hookReadout(cutoffSlider, "CUTOFF");
@@ -294,6 +327,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
         };
     };
 
+    hookKnobMenu(inputTrimSlider, "input_trim");
     hookKnobMenu(tubeSlider, "tube");
     hookKnobMenu(mechSlider, "mech");
     hookKnobMenu(cutoffSlider, "cutoff");
@@ -304,6 +338,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
 
     applyKnobDragMode();
 
+    setResetValue(inputTrimSlider, "input_trim");
     setResetValue(tubeSlider, "tube");
     setResetValue(mechSlider, "mech");
     setResetValue(cutoffSlider, "cutoff");
@@ -340,6 +375,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     updateFromProcessor();
     updateModuleVisuals();
     updateMeters();
+    updateGainMatchLabel();
     startTimerHz(30);
 
     // The window can be scaled from 80% to 150%; the content is laid out once
@@ -441,15 +477,13 @@ void CrushJointsAudioProcessorEditor::layoutContent()
         group.setBounds(bounds);
         auto content = bounds.reduced(10).withTrimmedTop(20);
 
-        auto toggleArea = content.removeFromBottom(toggle3 != nullptr ? 56 : 28);
+        auto toggleArea = content.removeFromBottom(toggle3 != nullptr ? 84 : 28);
         if (toggle3 != nullptr)
         {
-            // Three switches: ON and PHAT on the first row, BOOM centred below.
-            auto topRow = toggleArea.removeFromTop(28);
-            toggle1.setBounds(topRow.removeFromLeft(topRow.getWidth() / 2).reduced(2, 0));
-            toggle2->setBounds(topRow.reduced(2, 0));
-            toggle3->setBounds(toggleArea.withSizeKeepingCentre(
-                juce::jmin(toggleArea.getWidth(), 90), 24));
+            // Three switches: one full-width row each, so the labels fit.
+            for (auto* toggle : { &toggle1, toggle2, toggle3 })
+                toggle->setBounds(toggleArea.removeFromTop(28).withSizeKeepingCentre(
+                    juce::jmin(toggleArea.getWidth(), 90), 24));
         }
         else if (toggle2 != nullptr)
         {
@@ -483,7 +517,29 @@ void CrushJointsAudioProcessorEditor::layoutContent()
     inputMeter.setBounds(inputArea.reduced(2, 0));
     outputMeter.setBounds(meterContent.reduced(2, 0));
 
-    const int columnWidth = columns.getWidth() / 4;
+    const int columnWidth = columns.getWidth() / 5;
+
+    auto layoutGainModule = [&](juce::Rectangle<int> bounds)
+    {
+        gainGroup.setBounds(bounds);
+        auto content = bounds.reduced(10).withTrimmedTop(20);
+
+        auto toggleArea = content.removeFromBottom(28);
+        gainMatchButton.setBounds(toggleArea.withSizeKeepingCentre(
+            juce::jmin(toggleArea.getWidth(), 90), 24));
+
+        auto statusArea = content.removeFromBottom(18);
+        gainMatchLabel.setBounds(statusArea);
+
+        auto labelRow = content.removeFromTop(18);
+        inputTrimLabel.setBounds(labelRow);
+
+        const auto knobWidth = juce::jmin(content.getWidth() - 8, 100);
+        const auto knobHeight = juce::jmin(content.getHeight() - 8, 160);
+        inputTrimSlider.setBounds(content.withSizeKeepingCentre(knobWidth, knobHeight));
+    };
+
+    layoutGainModule(columns.removeFromLeft(columnWidth));
 
     layoutModule(columns.removeFromLeft(columnWidth), distortionGroup,
                  tubeLabel, tubeLock, tubeSlider,
@@ -518,6 +574,16 @@ void CrushJointsAudioProcessorEditor::timerCallback()
 {
     updateModuleVisuals();
     updateMeters();
+    updateGainMatchLabel();
+}
+
+void CrushJointsAudioProcessorEditor::updateGainMatchLabel()
+{
+    if (gainMatchButton.getToggleState())
+        gainMatchLabel.setText("MATCH " + juce::String(processorRef.getGainMatchDb(), 1) + " dB",
+                               juce::dontSendNotification);
+    else
+        gainMatchLabel.setText("MATCH OFF", juce::dontSendNotification);
 }
 
 void CrushJointsAudioProcessorEditor::applyKnobDragMode()
@@ -526,8 +592,8 @@ void CrushJointsAudioProcessorEditor::applyKnobDragMode()
                            ? juce::Slider::RotaryVerticalDrag
                            : juce::Slider::Rotary;
 
-    for (auto* slider : { &tubeSlider, &mechSlider, &cutoffSlider, &resSlider,
-                          &amountSlider, &volumeSlider, &mixSlider })
+    for (auto* slider : { &inputTrimSlider, &tubeSlider, &mechSlider, &cutoffSlider,
+                          &resSlider, &amountSlider, &volumeSlider, &mixSlider })
         slider->setSliderStyle(style);
 }
 
@@ -619,6 +685,8 @@ void CrushJointsAudioProcessorEditor::updateModuleVisuals()
             component->setAlpha(alpha);
     };
 
+    apply({ &gainGroup, &inputTrimLabel, &inputTrimSlider }, true);
+
     apply({ &distortionGroup, &tubeLabel, &mechLabel, &tubeSlider,
             &mechSlider, &tubeLock, &mechLock },
           tubeOnButton.getToggleState());
@@ -635,6 +703,8 @@ void CrushJointsAudioProcessorEditor::updateModuleVisuals()
           true);
 
     // The module switches stay bright so they remain easy to find and click.
+    gainMatchButton.setAlpha(1.0f);
+    gainMatchLabel.setAlpha(masterOn ? 1.0f : 0.38f);
     tubeOnButton.setAlpha(1.0f);
     lpfOnButton.setAlpha(1.0f);
     compOnButton.setAlpha(1.0f);

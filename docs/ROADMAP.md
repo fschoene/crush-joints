@@ -10,7 +10,7 @@ in [MEASUREMENTS.md](MEASUREMENTS.md), the code design in
 | Version | Status | Summary |
 |---------|--------|---------|
 | **Version 1** | Core complete; release validation finishing | Faithful CamelCrusher clone plus the workflow needed to use it: full DSP chain, original 20-program bank plus CrushClone presets, user presets, mono/stereo support, A/B and a resizable editor |
-| **Version 2** | In progress | GUI and workflow upgrades: input/output meters, knob modes/MIDI Learn, accessibility, final styling, smarter Randomize, exposed Boom mode |
+| **Version 2** | In progress | Workflow and sound-shaping upgrades: input/output meters, knob modes/MIDI Learn, gain staging, modular effect order, accessibility, final styling, smarter Randomize, exposed Boom mode |
 
 ## Version 1 — faithful clone + modern workflow
 
@@ -168,6 +168,10 @@ Starts after the v1 release work. Initial scope:
 - [ ] Pixel-exact CamelCrusher styling (the current theme is inspired, not a
       reproduction).
 - [ ] Optional "intelligent" Randomize constraints to avoid extreme settings.
+- [x] Gain staging: a manual input trim and an optional automatic gain match
+      (see below).
+- [ ] Modular effect order: freely reorder Mech, Filter, Tube and Compressor,
+      with Master fixed last (see below).
 - [x] Expose the **Boom** compressor mode (see below): parameter, editor
       control, state and preset support, and a decision on its final name.
 
@@ -197,11 +201,64 @@ was the other candidate):
   stored with the other preset parameters (default off). The final name is still
   open; "Boom" is the working name.
 
+### Gain staging
+
+Implemented as two independent controls:
+
+1. **Input Trim**: a pre-chain gain in dB (−24…+24, default 0) on the wet path
+   only, saved with the preset. It is useful for pushing Mech/Tube and the
+   compressor without changing the dry side of Mix.
+2. **Gain Match**: measures the raw input RMS and the wet-chain RMS before
+   Master, then applies a slow (300 ms), stereo-linked correction to the wet
+   path, capped at ±24 dB. Master Volume, Mix and the ±0.9999 clip still act as
+   usual. The correction is displayed under the MATCH switch.
+
+The computed gain is not a parameter and is not stored in presets; only Input
+Trim and the Gain Match switch are. The detector is RMS for now; a K-weighted
+loudness mode could be a later refinement. At Mix settings below 100 % the dry
+signal is not included in the correction, by design.
+
+### Modular effect order
+
+The faithful default is **Mech → Filter → Tube → Compressor → Master**. The
+important detail is that the Distortion box contains *two* stages with the
+Filter between them in the original, so “drag the Distortion box” cannot express
+the default unless the box is split internally.
+
+Recommended model:
+
+- The reorderable units are **Mech, Filter, Tube and Compressor**; Master is
+  fixed last.
+- Keep a `chainOrder` list of four stage IDs, defaulting to the measured order.
+  Store it in plugin state, A/B snapshots and presets (user preset XML gets
+  `stage0`…`stage3`; old state/presets fall back to the default).
+- Add a collapsible **CHAIN** strip rather than making the existing module boxes
+  draggable. It shows four chips in processing order, with Master pinned at the
+  end. Drag chips to reorder; the parameter modules below keep their current
+  layout and editing behaviour. This avoids ambiguous hit targets, makes the
+  two-part Distortion explicit, and leaves room for keyboard/accessibility
+  support.
+- Process the chain with a small loop over the stage IDs, calling the existing
+  `processMech`, `filter.processBlock`, `processTube` and
+  `compressor.processBlock` in the stored order, then Master. No DSP rewrite is
+  needed.
+- Changing order while audio runs can click because the filter and compressor
+  carry state. Either accept that for v2 or add a short fade/mute around a
+  reorder; decide during implementation.
+- Tests: default order is unchanged, every stage still runs once, presets/state
+  round-trip the order, and A/B switches it with the rest of the snapshot.
+
+A separate window would work too, but a collapsible strip keeps the chain
+visible and avoids another window lifecycle. Direct box dragging is possible if
+the Distortion box is split into draggable Mech/Tube halves, but that is a
+larger UI change for little gain.
+
 ### V2 notes
 
 - Additional features only enter V2 by promoting an item from the backlog.
-- MIDI mappings and the knob drag mode are stored in the plugin state.
-  Accessibility still needs labels and a keyboard focus order.
+- MIDI mappings, the knob drag mode and (once implemented) the chain order and
+  gain-staging settings belong in the plugin state.
+- Accessibility still needs labels and a keyboard focus order.
 
 ## Guiding principles
 
@@ -235,25 +292,18 @@ Version 1 or Version 2 scope above and add acceptance criteria.
 - EQ module (graphic or parametric).
 - Delay/reverb.
 - LFO modulation.
-- Multi-band processing.
 - Monophonic mode.
 - Stereo widening.
 
-### Master / gain matching (proposed, not implemented)
+#### Multiband processing (potential, large)
 
-- Add a **Gain Match** toggle to the Master module.
-- When enabled:
-  - disable and visually grey out the Master Volume knob;
-  - measure input and output level and apply an automatic compensation gain so
-    the output tracks the input;
-  - show the applied gain (and ideally the levels) in the readout.
-- Start with peak or RMS detection over a short window with smooth
-  attack/release. Optional second mode: K-weighted short-term loudness.
-- Decisions to settle first: measurement points (before the chain vs after
-  Mix), whether the ±0.9999 clip is included, interaction with Mix, bypass,
-  compressor/Phat makeup, mono/stereo linking, latency, smoothing, maximum
-  correction, automation behaviour and state.
-- Priority: unscheduled. The original has no such feature.
+A Saturn-style split where each frequency band has its own full effect chain is
+not a v2-sized change. It needs a crossover (Linkwitz-Riley or similar), one
+independent stateful chain per band, per-band parameters and preset/state/A-B
+formats, a band editor UI, and careful CPU/latency/phase work. Register it as a
+potential future feature; start with a design spike or prototype outside the
+main plugin before scheduling it. A smaller first step could be a fixed two-band
+split with only drive/amount per band, but that is a different product decision.
 
 ### Legacy compatibility
 

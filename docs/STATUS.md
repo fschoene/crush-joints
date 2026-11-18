@@ -40,7 +40,7 @@ build/CrushJointsProcessorTests_artefacts/Release/CrushJointsProcessorTests
 | Processor tests | ✅ passing | `CrushJointsProcessorTests` |
 | Plugin entry point | ✅ working | `createPluginFilter()` present |
 | Processor/buses/state | ✅ working | stereo, mono/mono and mono/stereo; APVTS XML plus program, A/B and locks |
-| Parameter set | ✅ working | 13 parameters, editor attachments bound |
+| Parameter set | ✅ working | 15 parameters, editor attachments bound |
 | Distortion DSP | ✅ implemented | measured 101-entry Tube/Mech tables, Mech → Filter → Tube |
 | Filter DSP | ✅ implemented | 2-pole low-pass, Q = 1 + 6·Res, original cutoff curve, 10 ms ramps; the original's output limiter is missing |
 | Compressor DSP | ✅ implemented | measured model; Phat = instant detector; Boom exposed as a switch |
@@ -50,7 +50,7 @@ build/CrushJointsProcessorTests_artefacts/Release/CrushJointsProcessorTests
 | User presets | ✅ working | save, overwrite, delete; XML in user app data |
 | Program API | ✅ working | real current program, host names and renames |
 | A/B comparison | ✅ working | processor snapshots; A/B and copy in the editor |
-| GUI shell | ⚠️ partial | labels, theme, readout, reset, locks, resizing, bypass dimming, input/output meters, knob drag modes and MIDI Learn; keyboard navigation and accessibility are missing |
+| GUI shell | ⚠️ partial | labels, theme, readout, reset, locks, resizing, bypass dimming, gain staging, input/output meters, knob drag modes and MIDI Learn; keyboard navigation and accessibility are missing |
 | Host validation | ✅ Reaper + validators | pluginval and auval pass; Reaper manual pass covers automation, presets, reload, A/B and bypass. Logic not installed |
 
 ## 3. Tests and validation
@@ -71,7 +71,7 @@ switch-on, Boom), master clipping/bypass/mix/smoothing and the preset bank
 including the legacy conversion. `CrushJointsProcessorTests` covers A/B
 switching and copying, bus layouts, programs, state round-trip, user presets,
 randomize locks, the signal-chain order, the input/output meters with clip
-indicators, MIDI learn mapping/state and the knob drag mode.
+indicators, gain staging, MIDI learn mapping/state and the knob drag mode.
 
 ### Validation results
 

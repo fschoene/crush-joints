@@ -160,7 +160,7 @@ unused.
 
 ## 5. Parameters
 
-Thirteen APVTS parameters, created in the processor constructor and bound by ID
+Fifteen APVTS parameters, created in the processor constructor and bound by ID
 in the editor.
 
 | Parameter | ID | Type | Range | Default |
@@ -178,6 +178,8 @@ in the editor.
 | Volume | `volume` | float dB | −24–+12 | 0.0 |
 | Mix | `mix` | float | 0.0–1.0 | 1.0 |
 | Master on | `master_on` | choice (Off/On) | — | true |
+| Input Trim | `input_trim` | float dB | −24–+24 | 0.0 |
+| Gain Match | `gain_match` | choice (Off/On) | — | false |
 
 Notes:
 
@@ -188,11 +190,11 @@ Notes:
 - `cutoff` stores Hz, but its `NormalisableRange` uses the measured knob curve
   (`CutoffCurve`), so the knob, host automation and preset conversion share one
   law.
-- The six switches are two-choice parameters (`Off`/`On`), not
+- The seven switches are two-choice parameters (`Off`/`On`), not
   `AudioParameterBool`. This keeps their stored value discrete (0/1) when a host
   sends an arbitrary normalised value, which pluginval and DAW automation
   expect.
-- A/B comparison is a processor-level pair of snapshots of all 13 normalised
+- A/B comparison is a processor-level pair of snapshots of all 15 normalised
   values. Switching captures the current parameters and applies the other
   snapshot through `setValueNotifyingHost`, so the host sees the change. DSP
   classes hold no A/B state.
@@ -234,7 +236,7 @@ Notes:
 
 - `currentProgram`,
 - `knobDragMode`,
-- an `AB` child tree with both 13-value snapshots and the active slot,
+- an `AB` child tree with both 15-value snapshots and the active slot,
 - a `LOCKS` child tree with the seven randomize lock flags,
 - a `MIDI` child tree with the CC number assigned to each parameter.
 
@@ -262,6 +264,8 @@ Native JUCE component with an 860×440 design resolution:
   knob is dragged.
 - Right-clicking a knob opens Linear/Circular drag mode, MIDI Learn, clear
   mapping for that knob and clear-all mappings.
+- A GAIN module before Distortion holds Input Trim and the Gain Match switch;
+  the current correction is shown under the switch.
 - A LEVELS panel to the right of the Master module shows vertical input and
   output peak meters with latched clip lights. The processor reports block
   peaks with a short decay; clicking a meter clears both clip indicators.
@@ -305,8 +309,8 @@ bank including the legacy conversion.
 
 `Tests/ProcessorTests.cpp` (`CrushJointsProcessorTests`) covers A/B switching
 and copying, bus layouts, programs, state round-trip, user presets, randomize
-locks, the signal-chain order, meters, MIDI learn mapping/state and the knob
-drag mode.
+locks, the signal-chain order, meters, gain staging, MIDI learn mapping/state
+and the knob drag mode.
 
 ```sh
 ./build/CrushJointsTests_artefacts/Release/CrushJointsTests

@@ -82,6 +82,8 @@ namespace
 
         processor.setCurrentProgram(3); // GTR Crunch
         checkClose(getValue(processor, "boom"), 0.0f, 0.0f, "factory presets start with Boom off");
+        checkClose(getValue(processor, "input_trim"), 0.0f, 1.0e-4f, "factory presets start with input trim at 0 dB");
+        checkClose(getValue(processor, "gain_match"), 0.0f, 0.0f, "factory presets start with Gain Match off");
         check(processor.getCurrentProgram() == 3, "current program index");
         checkClose(getValue(processor, "tube"), 0.4f, 1.0e-4f, "GTR Crunch tube");
         checkClose(getValue(processor, "cutoff"), 6000.0f, 1.0e-3f, "GTR Crunch cutoff");
@@ -377,6 +379,64 @@ namespace
         processor.clearClipIndicators();
         check(! processor.getInputLevels().clipped && ! processor.getOutputLevels().clipped,
               "clip indicators clear");
+    }
+
+    void testGainStaging()
+    {
+        constexpr double sampleRate = 44100.0;
+        constexpr int numSamples = 44100;
+
+        CrushJointsAudioProcessor processor;
+        processor.prepareToPlay(sampleRate, 512);
+
+        setValue(processor, "tube_on", 0.0f);
+        setValue(processor, "comp_on", 0.0f);
+        setValue(processor, "lpf_on", 0.0f);
+        setValue(processor, "master_on", 1.0f);
+        setValue(processor, "volume", 0.0f);
+        setValue(processor, "mix", 1.0f);
+        setValue(processor, "gain_match", 0.0f);
+        setValue(processor, "input_trim", 0.0f);
+
+        juce::AudioBuffer<float> input(2, numSamples);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < numSamples; ++i)
+                input.setSample(ch, i, 0.1f * std::sin(
+                    2.0f * juce::MathConstants<float>::pi * 440.0f
+                    * static_cast<float>(i) / 44100.0f));
+
+        const auto baseRms = rmsOfBuffer(renderProcessor(processor, input));
+
+        setValue(processor, "input_trim", 12.0f);
+        const auto boostedRms = rmsOfBuffer(renderProcessor(processor, input));
+        check(boostedRms > baseRms * 3.5f, "input trim boosts the wet path");
+
+        setValue(processor, "gain_match", 1.0f);
+        renderProcessor(processor, input); // let the 300 ms detector settle
+        const auto matchedRms = rmsOfBuffer(renderProcessor(processor, input));
+        checkClose(matchedRms, baseRms, baseRms * 0.15f,
+                   "gain match restores the input level");
+
+        setValue(processor, "gain_match", 0.0f);
+        setValue(processor, "input_trim", 0.0f);
+        renderProcessor(processor, input);
+        const auto restoredRms = rmsOfBuffer(renderProcessor(processor, input));
+        checkClose(restoredRms, baseRms, baseRms * 0.05f,
+                   "gain match releases back to unity");
+
+        setValue(processor, "input_trim", 6.0f);
+        setValue(processor, "gain_match", 1.0f);
+        juce::MemoryBlock state;
+        processor.getStateInformation(state);
+
+        setValue(processor, "input_trim", 0.0f);
+        setValue(processor, "gain_match", 0.0f);
+        processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+
+        checkClose(getValue(processor, "input_trim"), 6.0f, 1.0e-4f,
+                   "input trim survives state restore");
+        checkClose(getValue(processor, "gain_match"), 1.0f, 0.0f,
+                   "gain match survives state restore");
     }
 
     void testMidiLearn()
@@ -742,6 +802,7 @@ int main()
     testProcessorDspWiring();
     testMeters();
     testMidiLearn();
+    testGainStaging();
     testSignalChainOrder();
     testLegacyPresets();
     testMonoStereoLayouts();

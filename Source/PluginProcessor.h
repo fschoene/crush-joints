@@ -42,6 +42,9 @@ public:
     /** Clears the latched input/output clip indicators. */
     void clearClipIndicators() noexcept;
 
+    /** Current Gain Match correction in dB (0 when inactive). */
+    float getGainMatchDb() const noexcept;
+
     //==============================================================================
     // Knob drag mode and MIDI learn
     int getKnobDragMode() const noexcept;
@@ -136,13 +139,15 @@ public:
     juce::AudioParameterFloat* volumeParam;
     juce::AudioParameterFloat* mixParam;
     juce::AudioParameterChoice* masterOnParam;
+    juce::AudioParameterFloat* inputTrimParam;
+    juce::AudioParameterChoice* gainMatchParam;
 
     //==============================================================================
     juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts; }
 
 private:
     //==============================================================================
-    static constexpr int kNumParameters = 13;
+    static constexpr int kNumParameters = 15;
     using ParameterSnapshot = std::array<float, kNumParameters>;
 
     ParameterSnapshot captureParameterSnapshot() const;
@@ -186,6 +191,9 @@ private:
     std::atomic<int> midiLearnTarget { -1 };
     std::atomic<bool> midiMappingChanged { false };
     int knobDragMode = 0;
+
+    float gainMatchCurrent = 1.0f;
+    std::atomic<float> gainMatchDb { 0.0f };
 
     // DSP processors
     CrushJoints::Distortion distortion;
