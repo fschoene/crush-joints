@@ -25,6 +25,15 @@ namespace CrushJoints
         }
     }
 
+    void LevelMeter::setOrientation(Orientation newOrientation)
+    {
+        if (orientation != newOrientation)
+        {
+            orientation = newOrientation;
+            repaint();
+        }
+    }
+
     void LevelMeter::setLevel(float linearPeak)
     {
         linearPeak = juce::jmax(0.0f, linearPeak);
@@ -65,41 +74,88 @@ namespace CrushJoints
         g.setColour(CrushJointsLookAndFeel::outline);
         g.drawRoundedRectangle(bounds.toFloat(), 3.0f, 1.0f);
 
-        auto area = bounds.reduced(4, 3);
-        auto labelArea = area.removeFromLeft(26);
-        auto clipArea = area.removeFromRight(12);
-        auto valueArea = area.removeFromRight(40);
-        auto barArea = area.reduced(0, 3);
-
-        g.setColour(CrushJointsLookAndFeel::dimText);
-        g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
-        g.drawText(label, labelArea, juce::Justification::centredLeft, false);
-
-        g.setColour(CrushJointsLookAndFeel::background);
-        g.fillRect(barArea);
-        g.setColour(CrushJointsLookAndFeel::outline);
-        g.drawRect(barArea, 1);
-
         const float decibels = juce::Decibels::gainToDecibels(level, kMinDecibels);
         const float proportion = juce::jlimit(0.0f, 1.0f,
                                               (decibels - kMinDecibels) / -kMinDecibels);
 
-        if (proportion > 0.0f)
-        {
-            auto fill = barArea.toFloat().withWidth(static_cast<float>(barArea.getWidth()) * proportion);
-            juce::ColourGradient gradient(CrushJointsLookAndFeel::accent, 0.0f, 0.0f,
-                                          kClipColour, static_cast<float>(barArea.getWidth()), 0.0f,
-                                          false);
-            g.setGradientFill(gradient);
-            g.fillRect(fill);
-        }
-
         g.setColour(CrushJointsLookAndFeel::dimText);
-        const float shownDb = decibels > -0.05f ? 0.0f : decibels;
-        g.drawText(juce::String(shownDb, 1) + " dB", valueArea,
-                   juce::Justification::centredRight, false);
+        g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
 
-        g.setColour(clipped ? kClipColour : CrushJointsLookAndFeel::outline);
-        g.fillEllipse(clipArea.reduced(2).toFloat());
+        if (orientation == Orientation::vertical)
+        {
+            auto area = bounds.reduced(3, 4);
+            auto clipArea = area.removeFromTop(10);
+            auto labelArea = area.removeFromBottom(16);
+            auto barArea = area;
+
+            g.setColour(CrushJointsLookAndFeel::background);
+            g.fillRect(barArea);
+            g.setColour(CrushJointsLookAndFeel::outline);
+            g.drawRect(barArea, 1);
+
+            if (proportion > 0.0f)
+            {
+                auto fill = barArea.toFloat().withTrimmedTop(
+                    static_cast<float>(barArea.getHeight()) * (1.0f - proportion));
+                juce::ColourGradient gradient(CrushJointsLookAndFeel::accent, 0.0f,
+                                              static_cast<float>(barArea.getBottom()),
+                                              kClipColour, 0.0f,
+                                              static_cast<float>(barArea.getY()), false);
+                g.setGradientFill(gradient);
+                g.fillRect(fill);
+            }
+
+            g.setColour(CrushJointsLookAndFeel::outline.withAlpha(0.6f));
+            for (float tick : { 0.25f, 0.5f, 0.75f })
+            {
+                const auto y = static_cast<float>(barArea.getBottom())
+                               - static_cast<float>(barArea.getHeight()) * tick;
+                g.drawHorizontalLine(juce::roundToInt(y),
+                                     static_cast<float>(barArea.getX()),
+                                     static_cast<float>(barArea.getRight()));
+            }
+
+            g.setColour(CrushJointsLookAndFeel::dimText);
+            g.drawText(label, labelArea, juce::Justification::centred, false);
+
+            auto led = juce::Rectangle<float>(static_cast<float>(clipArea.getCentreX()) - 4.0f,
+                                              static_cast<float>(clipArea.getY()) + 1.0f, 8.0f, 8.0f);
+            g.setColour(clipped ? kClipColour : CrushJointsLookAndFeel::outline);
+            g.fillEllipse(led);
+        }
+        else
+        {
+            auto area = bounds.reduced(4, 3);
+            auto labelArea = area.removeFromLeft(26);
+            auto clipArea = area.removeFromRight(12);
+            auto valueArea = area.removeFromRight(40);
+            auto barArea = area.reduced(0, 3);
+
+            g.drawText(label, labelArea, juce::Justification::centredLeft, false);
+
+            g.setColour(CrushJointsLookAndFeel::background);
+            g.fillRect(barArea);
+            g.setColour(CrushJointsLookAndFeel::outline);
+            g.drawRect(barArea, 1);
+
+            if (proportion > 0.0f)
+            {
+                auto fill = barArea.toFloat().withWidth(
+                    static_cast<float>(barArea.getWidth()) * proportion);
+                juce::ColourGradient gradient(CrushJointsLookAndFeel::accent, 0.0f, 0.0f,
+                                              kClipColour, static_cast<float>(barArea.getWidth()), 0.0f,
+                                              false);
+                g.setGradientFill(gradient);
+                g.fillRect(fill);
+            }
+
+            g.setColour(CrushJointsLookAndFeel::dimText);
+            const float shownDb = decibels > -0.05f ? 0.0f : decibels;
+            g.drawText(juce::String(shownDb, 1) + " dB", valueArea,
+                       juce::Justification::centredRight, false);
+
+            g.setColour(clipped ? kClipColour : CrushJointsLookAndFeel::outline);
+            g.fillEllipse(clipArea.reduced(2).toFloat());
+        }
     }
 }

@@ -90,6 +90,7 @@ private:
     juce::ToggleButton compOnButton;
 
     juce::GroupComponent masterGroup;
+    juce::GroupComponent metersGroup;
     juce::Label volumeLabel;
     juce::Label mixLabel;
     juce::Slider volumeSlider;

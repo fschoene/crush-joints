@@ -250,9 +250,9 @@ Native JUCE component with an 860×440 design resolution:
 - On/off and Phat are `ToggleButton`s.
 - The readout shows the preset name, or the parameter name and value while a
   knob is dragged.
-- The footer has input and output peak meters with latched clip lights. The
-  processor reports block peaks with a short decay; clicking a meter clears
-  both clip indicators.
+- A LEVELS panel to the right of the Master module shows vertical input and
+  output peak meters with latched clip lights. The processor reports block
+  peaks with a short decay; clicking a meter clears both clip indicators.
 - `CrushJointsLookAndFeel` uses a CamelCrusher-inspired dark blue/yellow theme
   with high-contrast arcs and switch indicators.
 - All controls use `SliderAttachment`/`ButtonAttachment`, so changes are

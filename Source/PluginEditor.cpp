@@ -132,8 +132,13 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     valueReadout.setText("Preset: Default", juce::dontSendNotification);
     addToContent(valueReadout);
 
+    metersGroup.setText("LEVELS");
+    addToContent(metersGroup);
+
     inputMeter.setLabel("IN");
+    inputMeter.setOrientation(CrushJoints::LevelMeter::Orientation::vertical);
     outputMeter.setLabel("OUT");
+    outputMeter.setOrientation(CrushJoints::LevelMeter::Orientation::vertical);
     auto clearClips = [this]
     {
         processorRef.clearClipIndicators();
@@ -386,11 +391,6 @@ void CrushJointsAudioProcessorEditor::layoutContent()
     area.removeFromTop(10);
 
     auto footer = area.removeFromBottom(24);
-    const int meterWidth = juce::jmin(190, footer.getWidth() / 3);
-    inputMeter.setBounds(footer.removeFromLeft(meterWidth));
-    footer.removeFromLeft(8);
-    outputMeter.setBounds(footer.removeFromLeft(meterWidth));
-    footer.removeFromLeft(8);
     valueReadout.setBounds(footer.reduced(1));
     area.removeFromBottom(8);
 
@@ -457,6 +457,14 @@ void CrushJointsAudioProcessorEditor::layoutContent()
     };
 
     auto columns = area;
+    auto meterColumn = columns.removeFromRight(88);
+    metersGroup.setBounds(meterColumn);
+
+    auto meterContent = meterColumn.reduced(10).withTrimmedTop(20);
+    auto inputArea = meterContent.removeFromLeft(meterContent.getWidth() / 2);
+    inputMeter.setBounds(inputArea.reduced(2, 0));
+    outputMeter.setBounds(meterContent.reduced(2, 0));
+
     const int columnWidth = columns.getWidth() / 4;
 
     layoutModule(columns.removeFromLeft(columnWidth), distortionGroup,

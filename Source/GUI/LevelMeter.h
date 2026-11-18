@@ -17,7 +17,10 @@ namespace CrushJoints
         LevelMeter();
         ~LevelMeter() override = default;
 
+        enum class Orientation { horizontal, vertical };
+
         void setLabel(const juce::String& newLabel);
+        void setOrientation(Orientation newOrientation);
         void setLevel(float linearPeak);
         void setClipped(bool shouldShowClip);
         void setClipResetCallback(std::function<void()> callback);
@@ -27,6 +30,7 @@ namespace CrushJoints
 
     private:
         juce::String label { "IN" };
+        Orientation orientation = Orientation::horizontal;
         float level = 0.0f;
         bool clipped = false;
         std::function<void()> onClipReset;
