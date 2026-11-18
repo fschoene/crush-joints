@@ -42,6 +42,7 @@ crush-joints/
     ├── PluginEditor.h/.cpp         # native JUCE editor
     ├── GUI/
     │   ├── CrushJointsLookAndFeel.h/.cpp  # dark blue / yellow theme
+    │   ├── KnobSlider.h                   # rotary slider with right-click menu
     │   ├── LevelMeter.h/.cpp              # input/output peak meters
     │   └── LockButton.h/.cpp              # padlock button for randomize locks
     ├── DSP/
@@ -67,11 +68,13 @@ plugin is not in the repository.
 - `juce_add_plugin(CrushJoints …)` produces **VST3**, **AU** and **Standalone**
   on macOS. There is no CLAP, LV2 or AAX target.
 - Plugin metadata: plug-in code `CJTS`, manufacturer name `rurouni flojo`,
-  4-character manufacturer code `Rflo` (AU requires at least one uppercase), VST3 category `Fx` / subcategory
-  `Filter`. The project version is `0.9.0` while the v1.0 checklist is
-  incomplete.
+  4-character manufacturer code `Rflo` (AU requires at least one uppercase),
+  VST3 category `Fx` / subcategory `Filter`. The AU is a music effect
+  (`aumf`) because MIDI input is enabled for MIDI Learn. The project version is
+  `0.9.0` while the v1.0 checklist is incomplete.
 - Compile definitions: `JUCE_WEB_BROWSER=0`, `JUCE_USE_CURL=0`,
-  `JUCE_STRICT_MODE=1`, `JUCE_VST3_CAN_REPLACE_VST2=0`.
+  `JUCE_STRICT_MODE=1`, `JUCE_VST3_CAN_REPLACE_VST2=0`. The plugin accepts MIDI
+  input for controller learn (`NEEDS_MIDI_INPUT TRUE`).
 - Recommended JUCE config, LTO and warning flags are enabled.
 
 ```sh
@@ -139,10 +142,12 @@ Audio In
 `CrushJointsAudioProcessor::processBlock`:
 
 1. Activates `ScopedNoDenormals`.
-2. Reads the APVTS parameters and pushes them into the DSP objects.
-3. If Master is off or Mix is below 100 %, copies the pre-effects signal into a
+2. Handles incoming MIDI CCs: learns a mapping when armed, otherwise applies the
+   mapped CC to its parameter through an async update on the message thread.
+3. Reads the APVTS parameters and pushes them into the DSP objects.
+4. If Master is off or Mix is below 100 %, copies the pre-effects signal into a
    pre-allocated dry buffer.
-4. Calls `distortion.processMech`, `filter.processBlock`,
+5. Calls `distortion.processMech`, `filter.processBlock`,
    `distortion.processTube`, `compressor.processBlock` and
    `master.processBlock`, in that order. Master receives the dry buffer for the
    blend or a full bypass.
@@ -187,10 +192,13 @@ Notes:
   `AudioParameterBool`. This keeps their stored value discrete (0/1) when a host
   sends an arbitrary normalised value, which pluginval and DAW automation
   expect.
-- A/B comparison is a processor-level pair of snapshots of all 12 normalised
+- A/B comparison is a processor-level pair of snapshots of all 13 normalised
   values. Switching captures the current parameters and applies the other
   snapshot through `setValueNotifyingHost`, so the host sees the change. DSP
   classes hold no A/B state.
+- Right-clicking a knob opens a menu with Linear/Circular drag mode and MIDI
+  Learn/clear actions. The drag mode applies to all knobs and is stored in the
+  plugin state.
 
 ## 6. Presets, programs and state
 
@@ -225,8 +233,10 @@ Notes:
 `getStateInformation`/`setStateInformation` serialise the APVTS tree plus:
 
 - `currentProgram`,
-- an `AB` child tree with both 12-value snapshots and the active slot,
-- a `LOCKS` child tree with the seven randomize lock flags.
+- `knobDragMode`,
+- an `AB` child tree with both 13-value snapshots and the active slot,
+- a `LOCKS` child tree with the seven randomize lock flags,
+- a `MIDI` child tree with the CC number assigned to each parameter.
 
 On restore the stored parameter values are authoritative; the program index is
 for display and is clamped if the user bank changed. Legacy state without an
@@ -250,6 +260,8 @@ Native JUCE component with an 860×440 design resolution:
 - On/off and Phat are `ToggleButton`s.
 - The readout shows the preset name, or the parameter name and value while a
   knob is dragged.
+- Right-clicking a knob opens Linear/Circular drag mode, MIDI Learn, clear
+  mapping for that knob and clear-all mappings.
 - A LEVELS panel to the right of the Master module shows vertical input and
   output peak meters with latched clip lights. The processor reports block
   peaks with a short decay; clicking a meter clears both clip indicators.
@@ -293,7 +305,8 @@ bank including the legacy conversion.
 
 `Tests/ProcessorTests.cpp` (`CrushJointsProcessorTests`) covers A/B switching
 and copying, bus layouts, programs, state round-trip, user presets, randomize
-locks and the signal-chain order.
+locks, the signal-chain order, meters, MIDI learn mapping/state and the knob
+drag mode.
 
 ```sh
 ./build/CrushJointsTests_artefacts/Release/CrushJointsTests

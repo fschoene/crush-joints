@@ -286,6 +286,24 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     hookReadout(volumeSlider, "VOLUME");
     hookReadout(mixSlider, "MIX");
 
+    auto hookKnobMenu = [this](CrushJoints::KnobSlider& slider, const juce::String& parameterID)
+    {
+        slider.onRightClick = [this, &slider, parameterID]
+        {
+            showKnobMenu(slider, parameterID);
+        };
+    };
+
+    hookKnobMenu(tubeSlider, "tube");
+    hookKnobMenu(mechSlider, "mech");
+    hookKnobMenu(cutoffSlider, "cutoff");
+    hookKnobMenu(resSlider, "res");
+    hookKnobMenu(amountSlider, "amount");
+    hookKnobMenu(volumeSlider, "volume");
+    hookKnobMenu(mixSlider, "mix");
+
+    applyKnobDragMode();
+
     setResetValue(tubeSlider, "tube");
     setResetValue(mechSlider, "mech");
     setResetValue(cutoffSlider, "cutoff");
@@ -493,12 +511,89 @@ void CrushJointsAudioProcessorEditor::changeListenerCallback(juce::ChangeBroadca
 {
     updateFromProcessor();
     updateModuleVisuals();
+    applyKnobDragMode();
 }
 
 void CrushJointsAudioProcessorEditor::timerCallback()
 {
     updateModuleVisuals();
     updateMeters();
+}
+
+void CrushJointsAudioProcessorEditor::applyKnobDragMode()
+{
+    const auto style = processorRef.getKnobDragMode() == 0
+                           ? juce::Slider::RotaryVerticalDrag
+                           : juce::Slider::Rotary;
+
+    for (auto* slider : { &tubeSlider, &mechSlider, &cutoffSlider, &resSlider,
+                          &amountSlider, &volumeSlider, &mixSlider })
+        slider->setSliderStyle(style);
+}
+
+void CrushJointsAudioProcessorEditor::showKnobMenu(CrushJoints::KnobSlider& slider,
+                                                   const juce::String& parameterID)
+{
+    juce::PopupMenu menu;
+    menu.addSectionHeader("Knob mode");
+    menu.addItem(1, "Linear", true, processorRef.getKnobDragMode() == 0);
+    menu.addItem(2, "Circular", true, processorRef.getKnobDragMode() == 1);
+    menu.addSeparator();
+
+    const int controller = processorRef.getMidiCCForParameter(parameterID);
+    const bool learning = processorRef.getMidiLearnTarget() >= 0;
+
+    if (learning)
+        menu.addItem(6, "Cancel MIDI Learn");
+    else
+        menu.addItem(3, "MIDI Learn");
+
+    if (controller >= 0)
+        menu.addItem(4, "Clear MIDI Mapping (CC " + juce::String(controller) + ")");
+
+    menu.addItem(5, "Clear All MIDI Mappings");
+
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&slider),
+                       [this, parameterID](int result)
+                       {
+                           switch (result)
+                           {
+                               case 1:
+                                   processorRef.setKnobDragMode(0);
+                                   applyKnobDragMode();
+                                   break;
+
+                               case 2:
+                                   processorRef.setKnobDragMode(1);
+                                   applyKnobDragMode();
+                                   break;
+
+                               case 3:
+                                   processorRef.startMidiLearn(parameterID);
+                                   valueReadout.setText("MIDI learn: move a CC",
+                                                        juce::dontSendNotification);
+                                   break;
+
+                               case 4:
+                                   processorRef.clearMidiMapping(parameterID);
+                                   valueReadout.setText("MIDI mapping cleared",
+                                                        juce::dontSendNotification);
+                                   break;
+
+                               case 5:
+                                   processorRef.clearAllMidiMappings();
+                                   valueReadout.setText("All MIDI mappings cleared",
+                                                        juce::dontSendNotification);
+                                   break;
+
+                               case 6:
+                                   processorRef.cancelMidiLearn();
+                                   break;
+
+                               default:
+                                   break;
+                           }
+                       });
 }
 
 void CrushJointsAudioProcessorEditor::updateMeters()

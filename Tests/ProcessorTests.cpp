@@ -379,6 +379,36 @@ namespace
               "clip indicators clear");
     }
 
+    void testMidiLearn()
+    {
+        CrushJointsAudioProcessor processor;
+        processor.prepareToPlay(44100.0, 512);
+
+        processor.startMidiLearn("tube");
+        check(processor.getMidiLearnTarget() >= 0, "MIDI learn arms a parameter");
+
+        juce::AudioBuffer<float> audio(2, 512);
+        audio.clear();
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::controllerEvent(1, 74, 127), 0);
+        processor.processBlock(audio, midi);
+
+        check(processor.getMidiCCForParameter("tube") == 74, "MIDI CC is mapped to the knob");
+        check(processor.getMidiLearnTarget() == -1, "MIDI learn disarms after a CC");
+
+        processor.setKnobDragMode(1);
+        juce::MemoryBlock state;
+        processor.getStateInformation(state);
+
+        processor.clearAllMidiMappings();
+        processor.setKnobDragMode(0);
+        check(processor.getMidiCCForParameter("tube") == -1, "MIDI mappings clear");
+
+        processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        check(processor.getMidiCCForParameter("tube") == 74, "MIDI mapping survives state restore");
+        check(processor.getKnobDragMode() == 1, "knob drag mode survives state restore");
+    }
+
     // The original runs Mech -> Filter -> Tube -> Compressor (docs/MEASUREMENTS.md
     // section 7). The processor must match that chain built by hand.
     void testSignalChainOrder()
@@ -711,6 +741,7 @@ int main()
     testProgramsAndState();
     testProcessorDspWiring();
     testMeters();
+    testMidiLearn();
     testSignalChainOrder();
     testLegacyPresets();
     testMonoStereoLayouts();

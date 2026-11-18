@@ -11,7 +11,8 @@
 
 //==============================================================================
 class CrushJointsAudioProcessor : public juce::AudioProcessor,
-                                   public juce::ChangeBroadcaster
+                                   public juce::ChangeBroadcaster,
+                                   private juce::AsyncUpdater
 {
 public:
     //==============================================================================
@@ -40,6 +41,18 @@ public:
 
     /** Clears the latched input/output clip indicators. */
     void clearClipIndicators() noexcept;
+
+    //==============================================================================
+    // Knob drag mode and MIDI learn
+    int getKnobDragMode() const noexcept;
+    void setKnobDragMode(int mode) noexcept;
+
+    void startMidiLearn(const juce::String& parameterID);
+    void cancelMidiLearn();
+    int getMidiLearnTarget() const noexcept;
+    int getMidiCCForParameter(const juce::String& parameterID) const noexcept;
+    void clearMidiMapping(const juce::String& parameterID);
+    void clearAllMidiMappings();
 
     //==============================================================================
     juce::AudioProcessorEditor* createEditor() override;
@@ -140,6 +153,12 @@ private:
     void applyPreset(const CrushJoints::Preset& preset);
     CrushJoints::Preset captureAsPreset(const juce::String& name) const;
 
+    void handleAsyncUpdate() override;
+    void handleMidiCC(int controller, float value);
+    void mapMidiCC(int parameterIndex, int controller);
+    int findParameterIndex(const juce::String& parameterID) const noexcept;
+    void resetMidiMappings() noexcept;
+
     juce::AudioProcessorValueTreeState apvts;
 
     std::array<juce::RangedAudioParameter*, kNumParameters> parameterRefs {};
@@ -158,6 +177,15 @@ private:
     std::atomic<bool> inputClipped { false };
     std::atomic<bool> outputClipped { false };
     double meterSampleRate = 44100.0;
+
+    // MIDI learn. The audio thread only touches atomics and the async updater.
+    std::array<std::atomic<int>, kNumParameters> midiCCForParameter {};
+    std::array<std::atomic<int>, 128> midiParameterForCC {};
+    std::array<std::atomic<float>, kNumParameters> midiValue {};
+    std::array<std::atomic<bool>, kNumParameters> midiPending {};
+    std::atomic<int> midiLearnTarget { -1 };
+    std::atomic<bool> midiMappingChanged { false };
+    int knobDragMode = 0;
 
     // DSP processors
     CrushJoints::Distortion distortion;

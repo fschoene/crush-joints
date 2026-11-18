@@ -103,6 +103,14 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
 
     for (auto& lock : parameterLocks)
         lock.store(false);
+
+    resetMidiMappings();
+
+    for (auto& value : midiValue)
+        value.store(0.0f);
+
+    for (auto& pending : midiPending)
+        pending.store(false);
 }
 
 CrushJointsAudioProcessor::~CrushJointsAudioProcessor()
@@ -117,7 +125,7 @@ const juce::String CrushJointsAudioProcessor::getName() const
 
 bool CrushJointsAudioProcessor::acceptsMidi() const
 {
-    return false;
+    return true;
 }
 
 bool CrushJointsAudioProcessor::producesMidi() const
@@ -195,7 +203,15 @@ void CrushJointsAudioProcessor::releaseResources()
 void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
-    juce::ignoreUnused(midiMessages);
+
+    for (const auto metadata : midiMessages)
+    {
+        const auto message = metadata.getMessage();
+
+        if (message.isController())
+            handleMidiCC(message.getControllerNumber(),
+                         static_cast<float>(message.getControllerValue()) / 127.0f);
+    }
 
     const int numInputChannels = getTotalNumInputChannels();
     const int numOutputChannels = getTotalNumOutputChannels();
@@ -286,6 +302,146 @@ void CrushJointsAudioProcessor::clearClipIndicators() noexcept
 {
     inputClipped.store(false);
     outputClipped.store(false);
+}
+
+//==============================================================================
+int CrushJointsAudioProcessor::getKnobDragMode() const noexcept
+{
+    return knobDragMode;
+}
+
+void CrushJointsAudioProcessor::setKnobDragMode(int mode) noexcept
+{
+    knobDragMode = juce::jlimit(0, 1, mode);
+    sendChangeMessage();
+}
+
+void CrushJointsAudioProcessor::startMidiLearn(const juce::String& parameterID)
+{
+    const int index = findParameterIndex(parameterID);
+
+    if (index < 0)
+        return;
+
+    midiLearnTarget.store(index);
+    sendChangeMessage();
+}
+
+void CrushJointsAudioProcessor::cancelMidiLearn()
+{
+    midiLearnTarget.store(-1);
+    sendChangeMessage();
+}
+
+int CrushJointsAudioProcessor::getMidiLearnTarget() const noexcept
+{
+    return midiLearnTarget.load();
+}
+
+int CrushJointsAudioProcessor::getMidiCCForParameter(const juce::String& parameterID) const noexcept
+{
+    const int index = findParameterIndex(parameterID);
+    return index >= 0 ? midiCCForParameter[static_cast<size_t>(index)].load() : -1;
+}
+
+void CrushJointsAudioProcessor::clearMidiMapping(const juce::String& parameterID)
+{
+    const int index = findParameterIndex(parameterID);
+
+    if (index < 0)
+        return;
+
+    const int controller = midiCCForParameter[static_cast<size_t>(index)].load();
+
+    if (controller >= 0)
+        midiParameterForCC[static_cast<size_t>(controller)].store(-1);
+
+    midiCCForParameter[static_cast<size_t>(index)].store(-1);
+    sendChangeMessage();
+}
+
+void CrushJointsAudioProcessor::clearAllMidiMappings()
+{
+    resetMidiMappings();
+    sendChangeMessage();
+}
+
+void CrushJointsAudioProcessor::resetMidiMappings() noexcept
+{
+    for (auto& cc : midiCCForParameter)
+        cc.store(-1);
+
+    for (auto& parameter : midiParameterForCC)
+        parameter.store(-1);
+
+    for (auto& pending : midiPending)
+        pending.store(false);
+}
+
+int CrushJointsAudioProcessor::findParameterIndex(const juce::String& parameterID) const noexcept
+{
+    for (int i = 0; i < kNumParameters; ++i)
+        if (parameterRefs[static_cast<size_t>(i)]->getParameterID() == parameterID)
+            return i;
+
+    return -1;
+}
+
+void CrushJointsAudioProcessor::mapMidiCC(int parameterIndex, int controller)
+{
+    if (parameterIndex < 0 || parameterIndex >= kNumParameters
+        || controller < 0 || controller >= 128)
+        return;
+
+    const int oldController = midiCCForParameter[static_cast<size_t>(parameterIndex)].load();
+
+    if (oldController >= 0)
+        midiParameterForCC[static_cast<size_t>(oldController)].store(-1);
+
+    const int oldParameter = midiParameterForCC[static_cast<size_t>(controller)].load();
+
+    if (oldParameter >= 0)
+        midiCCForParameter[static_cast<size_t>(oldParameter)].store(-1);
+
+    midiCCForParameter[static_cast<size_t>(parameterIndex)].store(controller);
+    midiParameterForCC[static_cast<size_t>(controller)].store(parameterIndex);
+}
+
+void CrushJointsAudioProcessor::handleMidiCC(int controller, float value)
+{
+    if (controller < 0 || controller >= 128)
+        return;
+
+    const int learnTarget = midiLearnTarget.load();
+
+    if (learnTarget >= 0)
+    {
+        mapMidiCC(learnTarget, controller);
+        midiLearnTarget.store(-1);
+        midiMappingChanged.store(true);
+    }
+
+    const int parameterIndex = midiParameterForCC[static_cast<size_t>(controller)].load();
+
+    if (parameterIndex >= 0)
+    {
+        midiValue[static_cast<size_t>(parameterIndex)].store(juce::jlimit(0.0f, 1.0f, value));
+        midiPending[static_cast<size_t>(parameterIndex)].store(true);
+        triggerAsyncUpdate();
+    }
+}
+
+void CrushJointsAudioProcessor::handleAsyncUpdate()
+{
+    for (int i = 0; i < kNumParameters; ++i)
+    {
+        if (midiPending[static_cast<size_t>(i)].exchange(false))
+            parameterRefs[static_cast<size_t>(i)]->setValueNotifyingHost(
+                midiValue[static_cast<size_t>(i)].load());
+    }
+
+    if (midiMappingChanged.exchange(false))
+        sendChangeMessage();
 }
 
 //==============================================================================
@@ -571,6 +727,7 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty("currentProgram", currentProgram, nullptr);
+    state.setProperty("knobDragMode", knobDragMode, nullptr);
 
     juce::ValueTree abState("AB");
     {
@@ -605,6 +762,21 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 
     state.appendChild(lockState, nullptr);
 
+    juce::ValueTree midiState("MIDI");
+
+    for (int i = 0; i < kNumParameters; ++i)
+    {
+        const int controller = midiCCForParameter[static_cast<size_t>(i)].load();
+
+        if (controller >= 0)
+            midiState.setProperty("cc" + juce::String(i), controller, nullptr);
+    }
+
+    if (auto existing = state.getChildWithName("MIDI"); existing.isValid())
+        state.removeChild(existing, nullptr);
+
+    state.appendChild(midiState, nullptr);
+
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     copyXmlToBinary(*xml, destData);
 }
@@ -622,13 +794,16 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
         return;
 
     currentProgram = static_cast<int>(state.getProperty("currentProgram", 0));
+    knobDragMode = juce::jlimit(0, 1, static_cast<int>(state.getProperty("knobDragMode", 0)));
 
     auto abState = state.getChildWithName("AB");
     auto lockState = state.getChildWithName("LOCKS");
+    auto midiState = state.getChildWithName("MIDI");
 
-    // Keep APVTS.state limited to parameter data; program, A/B and lock state
-    // are re-attached on every save.
+    // Keep APVTS.state limited to parameter data; program, A/B, lock, MIDI and
+    // editor state are re-attached on every save.
     state.removeProperty("currentProgram", nullptr);
+    state.removeProperty("knobDragMode", nullptr);
 
     if (abState.isValid())
         state.removeChild(abState, nullptr);
@@ -636,7 +811,25 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     if (lockState.isValid())
         state.removeChild(lockState, nullptr);
 
+    if (midiState.isValid())
+        state.removeChild(midiState, nullptr);
+
     apvts.replaceState(state);
+
+    resetMidiMappings();
+    midiLearnTarget.store(-1);
+
+    if (midiState.isValid())
+    {
+        for (int i = 0; i < kNumParameters; ++i)
+        {
+            const int controller = static_cast<int>(
+                midiState.getProperty("cc" + juce::String(i), -1));
+
+            if (controller >= 0 && controller < 128)
+                mapMidiCC(i, controller);
+        }
+    }
 
     {
         const juce::ScopedLock lock(abLock);

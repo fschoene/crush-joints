@@ -5,6 +5,7 @@
 #include "GUI/CrushJointsLookAndFeel.h"
 #include "GUI/LockButton.h"
 #include "GUI/LevelMeter.h"
+#include "GUI/KnobSlider.h"
 
 using CrushJointsLookAndFeel = CrushJoints::CrushJointsLookAndFeel;
 using LockButton = CrushJoints::LockButton;
@@ -34,6 +35,8 @@ private:
     void updateFromProcessor();
     void updateModuleVisuals();
     void updateMeters();
+    void showKnobMenu(CrushJoints::KnobSlider& slider, const juce::String& parameterID);
+    void applyKnobDragMode();
     void layoutContent();
 
     void addToContent(juce::Component& component) { contentComponent.addAndMakeVisible(component); }
@@ -66,8 +69,8 @@ private:
     juce::GroupComponent distortionGroup;
     juce::Label tubeLabel;
     juce::Label mechLabel;
-    juce::Slider tubeSlider;
-    juce::Slider mechSlider;
+    CrushJoints::KnobSlider tubeSlider;
+    CrushJoints::KnobSlider mechSlider;
     LockButton tubeLock;
     LockButton mechLock;
     juce::ToggleButton tubeOnButton;
@@ -75,15 +78,15 @@ private:
     juce::GroupComponent filterGroup;
     juce::Label cutoffLabel;
     juce::Label resLabel;
-    juce::Slider cutoffSlider;
-    juce::Slider resSlider;
+    CrushJoints::KnobSlider cutoffSlider;
+    CrushJoints::KnobSlider resSlider;
     LockButton cutoffLock;
     LockButton resLock;
     juce::ToggleButton lpfOnButton;
 
     juce::GroupComponent compressorGroup;
     juce::Label amountLabel;
-    juce::Slider amountSlider;
+    CrushJoints::KnobSlider amountSlider;
     LockButton amountLock;
     juce::ToggleButton phatButton;
     juce::ToggleButton boomButton;
@@ -93,8 +96,8 @@ private:
     juce::GroupComponent metersGroup;
     juce::Label volumeLabel;
     juce::Label mixLabel;
-    juce::Slider volumeSlider;
-    juce::Slider mixSlider;
+    CrushJoints::KnobSlider volumeSlider;
+    CrushJoints::KnobSlider mixSlider;
     LockButton volumeLock;
     LockButton mixLock;
     juce::ToggleButton masterOnButton;

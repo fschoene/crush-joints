@@ -87,7 +87,7 @@ jobs:
           sleep 1
 
       - name: auval
-        run: auval -v aufx CJTS Rflo
+        run: auval -v aumf CJTS Rflo
 
       - name: pluginval
         run: |

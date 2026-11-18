@@ -29,6 +29,7 @@ Beyond that, CrushJoints also has:
 - Per-parameter randomize locks
 - 11 additional CrushClone presets
 - Input and output peak meters with clip indicators
+- Right-click knob menu with Linear/Circular drag and MIDI Learn
 - Native mono/stereo bus support for mono tracks
 
 ## Install

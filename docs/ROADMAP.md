@@ -163,7 +163,7 @@ Starts after the v1 release work. Initial scope:
 
 - [x] Input and output peak meters with latched clipping indicators, fed by
       the processor.
-- [ ] Right-click knob menu with Linear/Circular drag and MIDI Learn.
+- [x] Right-click knob menu with Linear/Circular drag and MIDI Learn.
 - [ ] Keyboard navigation and accessibility labels.
 - [ ] Pixel-exact CamelCrusher styling (the current theme is inspired, not a
       reproduction).
@@ -200,8 +200,8 @@ was the other candidate):
 ### V2 notes
 
 - Additional features only enter V2 by promoting an item from the backlog.
-- MIDI Learn needs a persistent mapping model; accessibility needs labels and a
-  keyboard focus order. Design these before implementation.
+- MIDI mappings and the knob drag mode are stored in the plugin state.
+  Accessibility still needs labels and a keyboard focus order.
 
 ## Guiding principles
 

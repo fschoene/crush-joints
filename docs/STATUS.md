@@ -50,7 +50,7 @@ build/CrushJointsProcessorTests_artefacts/Release/CrushJointsProcessorTests
 | User presets | ✅ working | save, overwrite, delete; XML in user app data |
 | Program API | ✅ working | real current program, host names and renames |
 | A/B comparison | ✅ working | processor snapshots; A/B and copy in the editor |
-| GUI shell | ⚠️ partial | labels, theme, readout, reset, locks, resizing, bypass dimming and input/output meters; MIDI Learn, knob modes and accessibility are missing |
+| GUI shell | ⚠️ partial | labels, theme, readout, reset, locks, resizing, bypass dimming, input/output meters, knob drag modes and MIDI Learn; keyboard navigation and accessibility are missing |
 | Host validation | ✅ Reaper + validators | pluginval and auval pass; Reaper manual pass covers automation, presets, reload, A/B and bypass. Logic not installed |
 
 ## 3. Tests and validation
@@ -70,8 +70,8 @@ recorded original behaviour (static curve, dynamics, stereo link, bypass,
 switch-on, Boom), master clipping/bypass/mix/smoothing and the preset bank
 including the legacy conversion. `CrushJointsProcessorTests` covers A/B
 switching and copying, bus layouts, programs, state round-trip, user presets,
-randomize locks, the signal-chain order and the input/output meters with clip
-indicators.
+randomize locks, the signal-chain order, the input/output meters with clip
+indicators, MIDI learn mapping/state and the knob drag mode.
 
 ### Validation results
 
@@ -79,11 +79,12 @@ indicators.
 |-------|--------|
 | Clean CMake configure/build | ✅ macOS arm64, no source warnings |
 | Standalone launch | ✅ 6 s, no crash |
-| `auval -v aufx CJTS Rflo` | ✅ `AU VALIDATION SUCCEEDED` |
+| `auval -v aumf CJTS Rflo` | ✅ `AU VALIDATION SUCCEEDED` |
 | pluginval 2.0.0-beta3, VST3, strictness 5 | ✅ in-process and out-of-process |
 | pluginval 2.0.0-beta3, VST3, strictness 10 | ✅ fuzzing, thread safety, state, automation, bus layouts, Steinberg validator |
 | pluginval 2.0.0-beta3, AU, strictness 5 and 10 | ✅ (see warning note) |
 | Reaper manual pass | ✅ automation, factory/user presets, project reload, A/B slots, master bypass |
+| MIDI Learn / knob menu in a host | ⬜ not run | offline mapping/state tests only |
 | Logic Pro, AU | ⬜ not installed on the development machine |
 | CPU / latency / buffer sizes | ✅ see below |
 | Cross-platform build | 🟡 Windows/Linux CI jobs added | built and pluginval-tested on CI, not tested on real hardware |
@@ -107,7 +108,7 @@ Commands used (macOS):
 cp -R build/CrushJoints_artefacts/Release/AU/CrushJoints.component \
       ~/Library/Audio/Plug-Ins/Components/
 
-auval -v aufx CJTS Rflo
+auval -v aumf CJTS Rflo
 
 pluginval validate --strictness-level 5 \
           build/CrushJoints_artefacts/Release/VST3/CrushJoints.vst3
@@ -136,10 +137,10 @@ Ordered roughly by impact. "Measured" items come from
 2. **No oversampling.** This matches the original and keeps the dry/wet path
    latency-free, but high Mech settings can alias like the original. The
    `Oversampler` wrapper exists for a future optional mode.
-3. **GUI feature gaps.** Input/output meters are implemented; MIDI Learn,
-   Linear/Circular knob menu, keyboard navigation and accessibility labels are
-   not. The theme is CamelCrusher-inspired, not pixel-exact. Tracked for
-   Version 2.
+3. **GUI feature gaps.** Input/output meters, MIDI Learn and the
+   Linear/Circular knob menu are implemented; keyboard navigation and
+   accessibility labels are not. The theme is CamelCrusher-inspired, not
+   pixel-exact. Tracked for Version 2.
 4. **Randomize can produce extreme settings.** It respects locks and leaves
    switches alone, but can set several parameters to their extremes at once.
 5. **Master volume range is wider than the original (deliberate).** The plugin
@@ -169,6 +170,10 @@ Ordered roughly by impact. "Measured" items come from
 13. **Cutoff parameter range changed.** `cutoff` is now 80 Hz–16 kHz with the
     original knob curve (it was 20 Hz–20 kHz with a skew). Saved states keep
     their Hz value, clamped to the new range, so the knob position changes.
+14. **AU type changed to `aumf`.** MIDI Learn requires MIDI input, so JUCE
+    exposes the AU as a music effect (`aumf CJTS Rflo`) instead of an effect
+    (`aufx`). Sessions saved against the earlier `aufx` identity will not find
+    the new build.
 
 ## 5. Reproducing the build and tests
 
