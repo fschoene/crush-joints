@@ -142,15 +142,21 @@ Audio In
 `CrushJointsAudioProcessor::processBlock`:
 
 1. Activates `ScopedNoDenormals`.
-2. Handles incoming MIDI CCs: learns a mapping when armed, otherwise applies the
+2. If Master is off, updates the meters and returns immediately: trim, MIDI,
+   effects, volume and clipping are all bypassed.
+3. Applies the global Input gain (both the wet chain and the dry side of Mix).
+4. Handles incoming MIDI CCs: learns a mapping when armed, otherwise applies the
    mapped CC to its parameter through an async update on the message thread.
-3. Reads the APVTS parameters and pushes them into the DSP objects.
-4. If Master is off or Mix is below 100 %, copies the pre-effects signal into a
-   pre-allocated dry buffer.
-5. Calls `distortion.processMech`, `filter.processBlock`,
-   `distortion.processTube`, `compressor.processBlock` and
-   `master.processBlock`, in that order. Master receives the dry buffer for the
-   blend or a full bypass.
+5. Reads the APVTS parameters and pushes them into the DSP objects.
+6. If Mix is below 100 %, copies the post-input-gain signal into a pre-allocated
+   dry buffer.
+7. Calls `distortion.processMech`, `filter.processBlock`,
+   `distortion.processTube` and `compressor.processBlock`, in that order.
+8. If Gain Match is on, compares the input RMS with the mixed dry/wet RMS and
+   applies a slow correction to both branches before Master. Master Volume is
+   ignored while Gain Match is on.
+9. Calls `master.processBlock` for Mix, Volume (unless Gain Match is on), the
+   ±0.9999 clip and NaN/Inf sanitation.
 
 The order and the module behaviour are measured; see
 [MEASUREMENTS.md](MEASUREMENTS.md) §7. `tube_on` bypasses both distortion
@@ -178,7 +184,7 @@ in the editor.
 | Volume | `volume` | float dB | −24–+12 | 0.0 |
 | Mix | `mix` | float | 0.0–1.0 | 1.0 |
 | Master on | `master_on` | choice (Off/On) | — | true |
-| Input Trim | `input_trim` | float dB | −24–+24 | 0.0 |
+| Input | `input_trim` | float dB | −24–+24 | 0.0 |
 | Gain Match | `gain_match` | choice (Off/On) | — | false |
 
 Notes:
@@ -264,7 +270,7 @@ Native JUCE component with an 860×440 design resolution:
   knob is dragged.
 - Right-clicking a knob opens Linear/Circular drag mode, MIDI Learn, clear
   mapping for that knob and clear-all mappings.
-- A GAIN module before Distortion holds Input Trim and the Gain Match switch;
+- A GAIN module before Distortion holds Input and the Gain Match switch;
   the current correction is shown under the switch.
 - A LEVELS panel to the right of the Master module shows vertical input and
   output peak meters with latched clip lights. The processor reports block

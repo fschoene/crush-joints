@@ -71,7 +71,7 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
                 std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("master_on", "Master On", true)),
 
                 // Gain staging
-                std::make_unique<juce::AudioParameterFloat>("input_trim", "Input Trim", -24.0f, 24.0f, 0.0f),
+                std::make_unique<juce::AudioParameterFloat>("input_trim", "Input", -24.0f, 24.0f, 0.0f),
                 std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("gain_match", "Gain Match", false))
            }),
       presets(userPresetFile)
@@ -212,15 +212,6 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 {
     juce::ScopedNoDenormals noDenormals;
 
-    for (const auto metadata : midiMessages)
-    {
-        const auto message = metadata.getMessage();
-
-        if (message.isController())
-            handleMidiCC(message.getControllerNumber(),
-                         static_cast<float>(message.getControllerValue()) / 127.0f);
-    }
-
     const int numInputChannels = getTotalNumInputChannels();
     const int numOutputChannels = getTotalNumOutputChannels();
     const int numSamples = buffer.getNumSamples();
@@ -233,6 +224,24 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     {
         buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
     }
+
+    const bool masterIsOn = isOn(masterOnParam);
+
+    // Master off now bypasses at the very start: no trim, no effects, no
+    // volume, no clipping.
+    if (! masterIsOn)
+    {
+        float peak = 0.0f;
+
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            peak = juce::jmax(peak, buffer.getMagnitude(ch, 0, numSamples));
+
+        updateMeterLevels(peak, peak, numSamples);
+        return;
+    }
+
+    // Input gain is global: both the wet chain and the dry side of Mix see it.
+    buffer.applyGain(juce::Decibels::decibelsToGain(inputTrimParam->get()));
 
     float inputBlockPeak = 0.0f;
     double inputSumSquares = 0.0;
@@ -251,6 +260,15 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                                      inputSumSquares / (buffer.getNumChannels() * numSamples)))
                                : 0.0f;
 
+    for (const auto metadata : midiMessages)
+    {
+        const auto message = metadata.getMessage();
+
+        if (message.isController())
+            handleMidiCC(message.getControllerNumber(),
+                         static_cast<float>(message.getControllerValue()) / 127.0f);
+    }
+
     // Push the current parameter values into the DSP modules.
     distortion.setTubeAmount(tubeParam->get());
     distortion.setMechAmount(mechParam->get());
@@ -265,15 +283,15 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     compressor.setBoomMode(isOn(boomParam));
     compressor.setCompressorOn(isOn(compOnParam));
 
-    const bool masterIsOn = isOn(masterOnParam);
+    const bool gainMatch = isOn(gainMatchParam);
     const float mix = mixParam->get();
 
-    master.setVolume(volumeParam->get());
+    // Gain Match owns the output level; Master Volume is ignored while it is on.
+    master.setVolume(gainMatch ? 0.0f : volumeParam->get());
     master.setMix(mix);
-    master.setMasterOn(masterIsOn);
+    master.setMasterOn(true);
 
-    // The dry signal is needed for the mix or for a full bypass.
-    const bool needsDrySignal = (! masterIsOn) || mix < 0.999f;
+    const bool needsDrySignal = mix < 0.999f;
 
     if (needsDrySignal)
     {
@@ -282,10 +300,6 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         dryBuffer.makeCopyOf(buffer, true);
     }
 
-    // Input trim is a pre-chain gain for the wet path only, so Master bypass
-    // and the dry side of Mix stay untouched.
-    buffer.applyGain(juce::Decibels::decibelsToGain(inputTrimParam->get()));
-
     // Complete signal chain, as measured on the original:
     // Mech -> Filter -> Tube -> Compressor -> Master
     distortion.processMech(buffer);
@@ -293,28 +307,36 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     distortion.processTube(buffer);
     compressor.processBlock(buffer);
 
-    // Gain Match compensates the wet chain against the raw input level. It is
-    // applied before Master, so Mix, Volume and the hard clip still act as
-    // usual.
+    // Gain Match compares the trimmed input with the mixed (dry/wet) signal,
+    // then applies the correction to both branches before Master.
     {
-        double wetSumSquares = 0.0;
+        double mixedSumSquares = 0.0;
 
         for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         {
-            const auto* samples = buffer.getReadPointer(ch);
+            const auto* wet = buffer.getReadPointer(ch);
+            const auto* dry = needsDrySignal ? dryBuffer.getReadPointer(ch) : nullptr;
+
             for (int i = 0; i < numSamples; ++i)
-                wetSumSquares += static_cast<double>(samples[i]) * samples[i];
+            {
+                float mixed = wet[i] * mix;
+
+                if (dry != nullptr)
+                    mixed += dry[i] * (1.0f - mix);
+
+                mixedSumSquares += static_cast<double>(mixed) * mixed;
+            }
         }
 
-        const float wetRms = buffer.getNumChannels() > 0 && numSamples > 0
-                                 ? static_cast<float>(std::sqrt(
-                                       wetSumSquares / (buffer.getNumChannels() * numSamples)))
-                                 : 0.0f;
+        const float mixedRms = buffer.getNumChannels() > 0 && numSamples > 0
+                                   ? static_cast<float>(std::sqrt(
+                                         mixedSumSquares / (buffer.getNumChannels() * numSamples)))
+                                   : 0.0f;
 
         float target = 1.0f;
 
-        if (isOn(gainMatchParam) && inputRms > 1.0e-5f && wetRms > 1.0e-6f)
-            target = juce::jlimit(0.063f, 15.849f, inputRms / wetRms);
+        if (gainMatch && inputRms > 1.0e-5f && mixedRms > 1.0e-6f)
+            target = juce::jlimit(0.063f, 15.849f, inputRms / mixedRms);
 
         const float smoothing = numSamples > 0
                                     ? 1.0f - std::exp(-static_cast<float>(numSamples)
@@ -327,6 +349,10 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             gainMatchCurrent = 1.0f;
 
         buffer.applyGain(gainMatchCurrent);
+
+        if (needsDrySignal)
+            dryBuffer.applyGain(gainMatchCurrent);
+
         gainMatchDb.store(juce::Decibels::gainToDecibels(gainMatchCurrent, -60.0f));
     }
 
@@ -336,7 +362,14 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         outputBlockPeak = juce::jmax(outputBlockPeak, buffer.getMagnitude(ch, 0, numSamples));
 
-    const float decay = numSamples > 0
+    updateMeterLevels(inputBlockPeak, outputBlockPeak, numSamples);
+}
+
+void CrushJointsAudioProcessor::updateMeterLevels(float inputBlockPeak,
+                                                   float outputBlockPeak,
+                                                   int numSamples)
+{
+    const float decay = numSamples > 0 && meterSampleRate > 0.0
                             ? std::exp(-static_cast<float>(numSamples)
                                        / (0.25f * static_cast<float>(meterSampleRate)))
                             : 1.0f;

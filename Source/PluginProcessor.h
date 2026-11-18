@@ -159,6 +159,7 @@ private:
     CrushJoints::Preset captureAsPreset(const juce::String& name) const;
 
     void handleAsyncUpdate() override;
+    void updateMeterLevels(float inputBlockPeak, float outputBlockPeak, int numSamples);
     void handleMidiCC(int controller, float value);
     void mapMidiCC(int parameterIndex, int controller);
     int findParameterIndex(const juce::String& parameterID) const noexcept;

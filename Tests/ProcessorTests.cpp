@@ -409,13 +409,28 @@ namespace
 
         setValue(processor, "input_trim", 12.0f);
         const auto boostedRms = rmsOfBuffer(renderProcessor(processor, input));
-        check(boostedRms > baseRms * 3.5f, "input trim boosts the wet path");
+        check(boostedRms > baseRms * 3.5f, "input gain boosts the signal");
 
         setValue(processor, "gain_match", 1.0f);
         renderProcessor(processor, input); // let the 300 ms detector settle
         const auto matchedRms = rmsOfBuffer(renderProcessor(processor, input));
-        checkClose(matchedRms, baseRms, baseRms * 0.15f,
-                   "gain match restores the input level");
+        checkClose(matchedRms, boostedRms, boostedRms * 0.10f,
+                   "gain match holds the trimmed input level");
+
+        // Mix 0 % is the trimmed dry signal now, not an untouched bypass.
+        setValue(processor, "mix", 0.0f);
+        const auto dryTrimmedRms = rmsOfBuffer(renderProcessor(processor, input));
+        checkClose(dryTrimmedRms, boostedRms, boostedRms * 0.05f,
+                   "input gain also affects the dry side of Mix");
+        setValue(processor, "mix", 1.0f);
+
+        // Gain Match owns the output level, so Master Volume is ignored.
+        setValue(processor, "volume", -24.0f);
+        renderProcessor(processor, input);
+        const auto matchWithVolumeDown = rmsOfBuffer(renderProcessor(processor, input));
+        checkClose(matchWithVolumeDown, boostedRms, boostedRms * 0.10f,
+                   "Master Volume is ignored while Gain Match is on");
+        setValue(processor, "volume", 0.0f);
 
         setValue(processor, "gain_match", 0.0f);
         setValue(processor, "input_trim", 0.0f);
@@ -423,6 +438,18 @@ namespace
         const auto restoredRms = rmsOfBuffer(renderProcessor(processor, input));
         checkClose(restoredRms, baseRms, baseRms * 0.05f,
                    "gain match releases back to unity");
+
+        // Master off bypasses at the start, before trim or matching.
+        setValue(processor, "input_trim", 24.0f);
+        setValue(processor, "gain_match", 1.0f);
+        setValue(processor, "master_on", 0.0f);
+        const auto bypassedRms = rmsOfBuffer(renderProcessor(processor, input));
+        checkClose(bypassedRms, baseRms, baseRms * 0.01f,
+                   "Master off bypasses the whole chain");
+        setValue(processor, "master_on", 1.0f);
+        setValue(processor, "input_trim", 0.0f);
+        setValue(processor, "gain_match", 0.0f);
+        renderProcessor(processor, input);
 
         setValue(processor, "input_trim", 6.0f);
         setValue(processor, "gain_match", 1.0f);

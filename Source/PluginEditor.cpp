@@ -154,8 +154,8 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     gainGroup.setText("GAIN");
     addToContent(gainGroup);
 
-    configureKnob(inputTrimSlider, "Input trim before the effect chain");
-    configureLabel(inputTrimLabel, "IN TRIM");
+    configureKnob(inputTrimSlider, "Input gain before the effect chain");
+    configureLabel(inputTrimLabel, "INPUT");
     addToContent(inputTrimSlider);
     addToContent(inputTrimLabel);
 
@@ -310,7 +310,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     hookToggleReadout(boomButton, "BOOM");
     hookToggleReadout(masterOnButton, "MASTER");
 
-    hookReadout(inputTrimSlider, "IN TRIM");
+    hookReadout(inputTrimSlider, "INPUT");
     hookReadout(tubeSlider, "TUBE");
     hookReadout(mechSlider, "MECH");
     hookReadout(cutoffSlider, "CUTOFF");
@@ -705,6 +705,14 @@ void CrushJointsAudioProcessorEditor::updateModuleVisuals()
     // The module switches stay bright so they remain easy to find and click.
     gainMatchButton.setAlpha(1.0f);
     gainMatchLabel.setAlpha(masterOn ? 1.0f : 0.38f);
+
+    const bool volumeEnabled = masterOn && ! gainMatchButton.getToggleState();
+    volumeSlider.setEnabled(volumeEnabled);
+    volumeLock.setEnabled(volumeEnabled);
+    volumeSlider.setAlpha(volumeEnabled ? 1.0f : 0.38f);
+    volumeLock.setAlpha(volumeEnabled ? 1.0f : 0.38f);
+    volumeLabel.setAlpha(volumeEnabled ? 1.0f : 0.38f);
+
     tubeOnButton.setAlpha(1.0f);
     lpfOnButton.setAlpha(1.0f);
     compOnButton.setAlpha(1.0f);

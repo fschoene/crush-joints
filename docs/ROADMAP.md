@@ -168,7 +168,7 @@ Starts after the v1 release work. Initial scope:
 - [ ] Pixel-exact CamelCrusher styling (the current theme is inspired, not a
       reproduction).
 - [ ] Optional "intelligent" Randomize constraints to avoid extreme settings.
-- [x] Gain staging: a manual input trim and an optional automatic gain match
+- [x] Gain staging: a global input gain and an optional automatic gain match
       (see below).
 - [ ] Modular effect order: freely reorder Mech, Filter, Tube and Compressor,
       with Master fixed last (see below).
@@ -205,18 +205,20 @@ was the other candidate):
 
 Implemented as two independent controls:
 
-1. **Input Trim**: a pre-chain gain in dB (−24…+24, default 0) on the wet path
-   only, saved with the preset. It is useful for pushing Mech/Tube and the
-   compressor without changing the dry side of Mix.
-2. **Gain Match**: measures the raw input RMS and the wet-chain RMS before
-   Master, then applies a slow (300 ms), stereo-linked correction to the wet
-   path, capped at ±24 dB. Master Volume, Mix and the ±0.9999 clip still act as
-   usual. The correction is displayed under the MATCH switch.
+1. **Input**: a global pre-chain gain in dB (−24…+24, default 0), saved with
+   the preset. It affects both the wet chain and the dry side of Mix, so it is
+   useful for pushing Mech/Tube and the compressor while acting as an overall
+   input gain.
+2. **Gain Match**: measures the input after gain and the mixed dry/wet signal
+   before Master, then applies a slow (300 ms), stereo-linked correction to both
+   branches, capped at ±24 dB. Master Volume is ignored while Gain Match is on
+   (the knob is disabled); Mix and the ±0.9999 clip still act as usual. The
+   correction is displayed under the MATCH switch.
 
 The computed gain is not a parameter and is not stored in presets; only Input
-Trim and the Gain Match switch are. The detector is RMS for now; a K-weighted
-loudness mode could be a later refinement. At Mix settings below 100 % the dry
-signal is not included in the correction, by design.
+and the Gain Match switch are. The detector is RMS for now; a K-weighted
+loudness mode could be a later refinement. Master off bypasses at the start of
+the chain, so input gain and match are skipped entirely.
 
 ### Modular effect order
 
