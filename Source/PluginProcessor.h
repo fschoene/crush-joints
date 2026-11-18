@@ -9,6 +9,10 @@
 #include "DSP/Master.h"
 #include "Common/Presets.h"
 
+using CrushJoints::ChainOrder;
+using CrushJoints::Stage;
+using CrushJoints::kDefaultChainOrder;
+
 //==============================================================================
 class CrushJointsAudioProcessor : public juce::AudioProcessor,
                                    public juce::ChangeBroadcaster,
@@ -44,6 +48,11 @@ public:
 
     /** Current Gain Match correction in dB (0 when inactive). */
     float getGainMatchDb() const noexcept;
+
+    //==============================================================================
+    /** Order of the four reorderable stages; Master is always last. */
+    ChainOrder getChainOrder() const noexcept;
+    void setChainOrder(const ChainOrder& order);
 
     //==============================================================================
     // Knob drag mode and MIDI learn
@@ -148,7 +157,12 @@ public:
 private:
     //==============================================================================
     static constexpr int kNumParameters = 15;
-    using ParameterSnapshot = std::array<float, kNumParameters>;
+
+    struct ParameterSnapshot
+    {
+        std::array<float, kNumParameters> values {};
+        ChainOrder chainOrder = kDefaultChainOrder;
+    };
 
     ParameterSnapshot captureParameterSnapshot() const;
     void applyParameterSnapshot(const ParameterSnapshot& snapshot);
@@ -195,6 +209,7 @@ private:
 
     float gainMatchCurrent = 1.0f;
     std::atomic<float> gainMatchDb { 0.0f };
+    std::atomic<std::uint32_t> chainOrderBits { encodeChainOrder(kDefaultChainOrder) };
 
     // DSP processors
     CrushJoints::Distortion distortion;

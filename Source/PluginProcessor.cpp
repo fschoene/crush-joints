@@ -3,6 +3,10 @@
 #include "CutoffCurve.h"
 #include <cmath>
 
+using CrushJoints::decodeChainOrder;
+using CrushJoints::encodeChainOrder;
+using CrushJoints::kNumStages;
+
 namespace
 {
     // Hosts may send arbitrary normalised values to a two-state switch. Using a
@@ -300,12 +304,28 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         dryBuffer.makeCopyOf(buffer, true);
     }
 
-    // Complete signal chain, as measured on the original:
-    // Mech -> Filter -> Tube -> Compressor -> Master
-    distortion.processMech(buffer);
-    filter.processBlock(buffer);
-    distortion.processTube(buffer);
-    compressor.processBlock(buffer);
+    // Reorderable stages, then the fixed Master stage.
+    for (const auto stage : getChainOrder())
+    {
+        switch (stage)
+        {
+            case Stage::mech:
+                distortion.processMech(buffer);
+                break;
+
+            case Stage::filter:
+                filter.processBlock(buffer);
+                break;
+
+            case Stage::tube:
+                distortion.processTube(buffer);
+                break;
+
+            case Stage::compressor:
+                compressor.processBlock(buffer);
+                break;
+        }
+    }
 
     // Gain Match compares the trimmed input with the mixed (dry/wet) signal,
     // then applies the correction to both branches before Master.
@@ -403,6 +423,21 @@ void CrushJointsAudioProcessor::clearClipIndicators() noexcept
 float CrushJointsAudioProcessor::getGainMatchDb() const noexcept
 {
     return gainMatchDb.load();
+}
+
+ChainOrder CrushJointsAudioProcessor::getChainOrder() const noexcept
+{
+    const auto order = decodeChainOrder(chainOrderBits.load());
+    return isValidChainOrder(order) ? order : kDefaultChainOrder;
+}
+
+void CrushJointsAudioProcessor::setChainOrder(const ChainOrder& order)
+{
+    if (! isValidChainOrder(order))
+        return;
+
+    chainOrderBits.store(encodeChainOrder(order));
+    sendChangeMessage();
 }
 
 //==============================================================================
@@ -757,9 +792,10 @@ void CrushJointsAudioProcessor::randomizeUnlockedParameters()
 CrushJointsAudioProcessor::ParameterSnapshot CrushJointsAudioProcessor::captureParameterSnapshot() const
 {
     ParameterSnapshot snapshot {};
+    snapshot.chainOrder = getChainOrder();
 
     for (int i = 0; i < kNumParameters; ++i)
-        snapshot[static_cast<size_t>(i)] = parameterRefs[static_cast<size_t>(i)]->getValue();
+        snapshot.values[static_cast<size_t>(i)] = parameterRefs[static_cast<size_t>(i)]->getValue();
 
     return snapshot;
 }
@@ -768,7 +804,9 @@ void CrushJointsAudioProcessor::applyParameterSnapshot(const ParameterSnapshot& 
 {
     for (int i = 0; i < kNumParameters; ++i)
         parameterRefs[static_cast<size_t>(i)]->setValueNotifyingHost(
-            juce::jlimit(0.0f, 1.0f, snapshot[static_cast<size_t>(i)]));
+            juce::jlimit(0.0f, 1.0f, snapshot.values[static_cast<size_t>(i)]));
+
+    setChainOrder(snapshot.chainOrder);
 }
 
 void CrushJointsAudioProcessor::storeCurrentParametersInSlot(int slot)
@@ -802,6 +840,7 @@ void CrushJointsAudioProcessor::applyPreset(const CrushJoints::Preset& preset)
     *masterOnParam = preset.masterOn ? 1 : 0;
     *inputTrimParam = preset.inputTrim;
     *gainMatchParam = preset.gainMatch ? 1 : 0;
+    setChainOrder(preset.chainOrder);
 }
 
 CrushJoints::Preset CrushJointsAudioProcessor::captureAsPreset(const juce::String& name) const
@@ -823,6 +862,7 @@ CrushJoints::Preset CrushJointsAudioProcessor::captureAsPreset(const juce::Strin
     preset.masterOn = isOn(masterOnParam);
     preset.inputTrim = inputTrimParam->get();
     preset.gainMatch = isOn(gainMatchParam);
+    preset.chainOrder = getChainOrder();
     preset.category = CrushJoints::PresetCategory::user;
     return preset;
 }
@@ -845,8 +885,19 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
         for (int i = 0; i < kNumParameters; ++i)
         {
             const auto index = juce::String(i);
-            abState.setProperty("a" + index, static_cast<double>(abSlots[0][static_cast<size_t>(i)]), nullptr);
-            abState.setProperty("b" + index, static_cast<double>(abSlots[1][static_cast<size_t>(i)]), nullptr);
+            abState.setProperty("a" + index,
+                                static_cast<double>(abSlots[0].values[static_cast<size_t>(i)]), nullptr);
+            abState.setProperty("b" + index,
+                                static_cast<double>(abSlots[1].values[static_cast<size_t>(i)]), nullptr);
+        }
+
+        for (int i = 0; i < kNumStages; ++i)
+        {
+            const auto index = juce::String(i);
+            abState.setProperty("ca" + index,
+                                static_cast<int>(abSlots[0].chainOrder[static_cast<size_t>(i)]), nullptr);
+            abState.setProperty("cb" + index,
+                                static_cast<int>(abSlots[1].chainOrder[static_cast<size_t>(i)]), nullptr);
         }
     }
 
@@ -882,6 +933,18 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 
     state.appendChild(midiState, nullptr);
 
+    juce::ValueTree chainState("CHAIN");
+    const auto order = getChainOrder();
+
+    for (int i = 0; i < kNumStages; ++i)
+        chainState.setProperty("s" + juce::String(i),
+                               static_cast<int>(order[static_cast<size_t>(i)]), nullptr);
+
+    if (auto existing = state.getChildWithName("CHAIN"); existing.isValid())
+        state.removeChild(existing, nullptr);
+
+    state.appendChild(chainState, nullptr);
+
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     copyXmlToBinary(*xml, destData);
 }
@@ -904,6 +967,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     auto abState = state.getChildWithName("AB");
     auto lockState = state.getChildWithName("LOCKS");
     auto midiState = state.getChildWithName("MIDI");
+    auto chainState = state.getChildWithName("CHAIN");
 
     // Keep APVTS.state limited to parameter data; program, A/B, lock, MIDI and
     // editor state are re-attached on every save.
@@ -919,7 +983,31 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     if (midiState.isValid())
         state.removeChild(midiState, nullptr);
 
+    if (chainState.isValid())
+        state.removeChild(chainState, nullptr);
+
     apvts.replaceState(state);
+
+    ChainOrder restoredOrder = kDefaultChainOrder;
+
+    if (chainState.isValid())
+    {
+        ChainOrder candidate = kDefaultChainOrder;
+
+        for (int i = 0; i < kNumStages; ++i)
+        {
+            const int value = static_cast<int>(chainState.getProperty(
+                "s" + juce::String(i), static_cast<int>(candidate[static_cast<size_t>(i)])));
+
+            if (value >= 0 && value < kNumStages)
+                candidate[static_cast<size_t>(i)] = static_cast<Stage>(value);
+        }
+
+        if (isValidChainOrder(candidate))
+            restoredOrder = candidate;
+    }
+
+    chainOrderBits.store(encodeChainOrder(restoredOrder));
 
     resetMidiMappings();
     midiLearnTarget.store(-1);
@@ -947,11 +1035,30 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
             {
                 const auto index = juce::String(i);
                 const auto defaultValue = static_cast<double>(parameterRefs[static_cast<size_t>(i)]->getValue());
-                abSlots[0][static_cast<size_t>(i)] = static_cast<float>(
+                abSlots[0].values[static_cast<size_t>(i)] = static_cast<float>(
                     static_cast<double>(abState.getProperty("a" + index, defaultValue)));
-                abSlots[1][static_cast<size_t>(i)] = static_cast<float>(
+                abSlots[1].values[static_cast<size_t>(i)] = static_cast<float>(
                     static_cast<double>(abState.getProperty("b" + index, defaultValue)));
             }
+
+            for (int i = 0; i < kNumStages; ++i)
+            {
+                const auto index = juce::String(i);
+                const auto defaultStage = static_cast<int>(kDefaultChainOrder[static_cast<size_t>(i)]);
+                const int stageA = static_cast<int>(abState.getProperty("ca" + index, defaultStage));
+                const int stageB = static_cast<int>(abState.getProperty("cb" + index, defaultStage));
+
+                abSlots[0].chainOrder[static_cast<size_t>(i)] =
+                    static_cast<Stage>(juce::jlimit(0, kNumStages - 1, stageA));
+                abSlots[1].chainOrder[static_cast<size_t>(i)] =
+                    static_cast<Stage>(juce::jlimit(0, kNumStages - 1, stageB));
+            }
+
+            if (! isValidChainOrder(abSlots[0].chainOrder))
+                abSlots[0].chainOrder = kDefaultChainOrder;
+
+            if (! isValidChainOrder(abSlots[1].chainOrder))
+                abSlots[1].chainOrder = kDefaultChainOrder;
         }
         else
         {
@@ -961,6 +1068,10 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
             abSlots[0] = captureParameterSnapshot();
             abSlots[1] = abSlots[0];
         }
+
+        // The active slot is authoritative for the current order.
+        if (abState.isValid())
+            chainOrderBits.store(encodeChainOrder(abSlots[activeABSlot].chainOrder));
     }
 
     for (int i = 0; i < numLockableParameters; ++i)

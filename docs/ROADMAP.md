@@ -170,7 +170,7 @@ Starts after the v1 release work. Initial scope:
 - [ ] Optional "intelligent" Randomize constraints to avoid extreme settings.
 - [x] Gain staging: a global input gain and an optional automatic gain match
       (see below).
-- [ ] Modular effect order: freely reorder Mech, Filter, Tube and Compressor,
+- [x] Modular effect order: freely reorder Mech, Filter, Tube and Compressor,
       with Master fixed last (see below).
 - [x] Expose the **Boom** compressor mode (see below): parameter, editor
       control, state and preset support, and a decision on its final name.
@@ -222,38 +222,20 @@ the chain, so input gain and match are skipped entirely.
 
 ### Modular effect order
 
-The faithful default is **Mech → Filter → Tube → Compressor → Master**. The
-important detail is that the Distortion box contains *two* stages with the
-Filter between them in the original, so “drag the Distortion box” cannot express
-the default unless the box is split internally.
+Implemented with a **CHAIN strip** above the modules:
 
-Recommended model:
-
-- The reorderable units are **Mech, Filter, Tube and Compressor**; Master is
-  fixed last.
-- Keep a `chainOrder` list of four stage IDs, defaulting to the measured order.
-  Store it in plugin state, A/B snapshots and presets (user preset XML gets
-  `stage0`…`stage3`; old state/presets fall back to the default).
-- Add a collapsible **CHAIN** strip rather than making the existing module boxes
-  draggable. It shows four chips in processing order, with Master pinned at the
-  end. Drag chips to reorder; the parameter modules below keep their current
-  layout and editing behaviour. This avoids ambiguous hit targets, makes the
-  two-part Distortion explicit, and leaves room for keyboard/accessibility
-  support.
-- Process the chain with a small loop over the stage IDs, calling the existing
-  `processMech`, `filter.processBlock`, `processTube` and
-  `compressor.processBlock` in the stored order, then Master. No DSP rewrite is
-  needed.
-- Changing order while audio runs can click because the filter and compressor
-  carry state. Either accept that for v2 or add a short fade/mute around a
-  reorder; decide during implementation.
-- Tests: default order is unchanged, every stage still runs once, presets/state
-  round-trip the order, and A/B switches it with the rest of the snapshot.
-
-A separate window would work too, but a collapsible strip keeps the chain
-visible and avoids another window lifecycle. Direct box dragging is possible if
-the Distortion box is split into draggable Mech/Tube halves, but that is a
-larger UI change for little gain.
+- The reorderable stages are **Mech, Filter, Tube and Compressor**; Master is
+  fixed last. The default is the measured original order
+  **Mech → Filter → Tube → Compressor**.
+- Drag a chip to move a stage; double-click the strip to restore the default.
+- The order is stored in the `CHAIN` state child, in each A/B snapshot, and in
+  presets (user preset XML uses `stage0`…`stage3`; old states and presets fall
+  back to the default).
+- Processing walks a four-stage order array and calls the existing DSP stage
+  functions, so no DSP code was rewritten. Changing the order while audio runs
+  can click because the filter and compressor carry state; accepted for v2.
+- Tests cover the default chain, a custom chain, invalid orders, state restore,
+  A/B slot orders, user-preset XML and the factory default.
 
 ### V2 notes
 

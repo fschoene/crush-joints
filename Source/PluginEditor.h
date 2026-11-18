@@ -6,6 +6,7 @@
 #include "GUI/LockButton.h"
 #include "GUI/LevelMeter.h"
 #include "GUI/KnobSlider.h"
+#include "GUI/ChainStrip.h"
 
 using CrushJointsLookAndFeel = CrushJoints::CrushJointsLookAndFeel;
 using LockButton = CrushJoints::LockButton;
@@ -63,6 +64,7 @@ private:
     juce::TextButton randomizeButton;
 
     juce::Label valueReadout;
+    CrushJoints::ChainStrip chainStrip;
     CrushJoints::LevelMeter inputMeter;
     CrushJoints::LevelMeter outputMeter;
 

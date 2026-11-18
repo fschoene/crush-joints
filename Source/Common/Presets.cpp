@@ -504,6 +504,31 @@ namespace CrushJoints
             preset.inputTrim = juce::jlimit(-24.0f, 24.0f,
                                             static_cast<float>(element->getDoubleAttribute("inputTrim", 0.0)));
             preset.gainMatch = element->getBoolAttribute("gainMatch", false);
+
+            ChainOrder loadedOrder = kDefaultChainOrder;
+            bool orderValid = true;
+
+            for (int i = 0; i < kNumStages; ++i)
+            {
+                const auto id = element->getStringAttribute("stage" + juce::String(i));
+
+                if (id.isEmpty())
+                    continue;
+
+                Stage stage;
+
+                if (! stageFromId(id, stage))
+                {
+                    orderValid = false;
+                    break;
+                }
+
+                loadedOrder[static_cast<size_t>(i)] = stage;
+            }
+
+            if (orderValid && isValidChainOrder(loadedOrder))
+                preset.chainOrder = loadedOrder;
+
             preset.category = PresetCategory::user;
 
             bool duplicate = false;
@@ -547,6 +572,10 @@ namespace CrushJoints
             element->setAttribute("boom", preset.boom ? 1 : 0);
             element->setAttribute("inputTrim", preset.inputTrim);
             element->setAttribute("gainMatch", preset.gainMatch ? 1 : 0);
+
+            for (int i = 0; i < kNumStages; ++i)
+                element->setAttribute("stage" + juce::String(i),
+                                      stageId(preset.chainOrder[static_cast<size_t>(i)]));
         }
 
         const auto parent = userPresetFile.getParentDirectory();

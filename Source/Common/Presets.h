@@ -2,6 +2,7 @@
 
 #include <juce_core/juce_core.h>
 #include <vector>
+#include "ChainOrder.h"
 
 namespace CrushJoints
 {
@@ -32,6 +33,7 @@ namespace CrushJoints
         bool boom = false;
         float inputTrim = 0.0f;
         bool gainMatch = false;
+        ChainOrder chainOrder = kDefaultChainOrder;
     };
 
     /**

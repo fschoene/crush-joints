@@ -97,6 +97,14 @@ namespace
         processor.setCurrentProgram(3); // active B becomes GTR Crunch
         setValue(processor, "boom", 1.0f);
 
+        const CrushJoints::ChainOrder customOrder {
+            CrushJoints::Stage::compressor,
+            CrushJoints::Stage::mech,
+            CrushJoints::Stage::tube,
+            CrushJoints::Stage::filter
+        };
+        processor.setChainOrder(customOrder);
+
         juce::MemoryBlock state;
         processor.getStateInformation(state);
 
@@ -110,12 +118,16 @@ namespace
         check(processor.getActiveABSlot() == 1, "active A/B slot survives state restore");
         checkClose(getValue(processor, "tube"), 0.4f, 1.0e-4f, "parameters survive state restore");
         checkClose(getValue(processor, "boom"), 1.0f, 0.0f, "Boom survives state restore");
+        check(processor.getChainOrder() == customOrder, "chain order survives state restore");
 
         processor.setActiveABSlot(0);
         checkClose(getValue(processor, "tube"), 0.6f, 1.0e-4f, "slot A survives state restore");
+        check(processor.getChainOrder() == CrushJoints::kDefaultChainOrder,
+              "slot A keeps the default chain order");
 
         processor.setActiveABSlot(1);
         checkClose(getValue(processor, "tube"), 0.4f, 1.0e-4f, "slot B survives state restore");
+        check(processor.getChainOrder() == customOrder, "slot B keeps its chain order");
     }
 
     void renderEditorSnapshot()
@@ -568,6 +580,106 @@ namespace
         checkClose(maxDifference, 0.0f, 1.0e-5f, "processor chain is Mech -> Filter -> Tube");
     }
 
+    void testCustomChainOrder()
+    {
+        constexpr double sampleRate = 44100.0;
+        constexpr int numSamples = 44100;
+        constexpr int blockSize = 512;
+
+        juce::AudioBuffer<float> input(2, numSamples);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const float t = static_cast<float>(i) / static_cast<float>(sampleRate);
+                input.setSample(ch, i, 0.2f * std::sin(2.0f * juce::MathConstants<float>::pi * 200.0f * t)
+                                           + 0.2f * std::sin(2.0f * juce::MathConstants<float>::pi * 3000.0f * t));
+            }
+
+        CrushJointsAudioProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setValue(processor, "tube", 0.7f);
+        setValue(processor, "mech", 0.5f);
+        setValue(processor, "tube_on", 1.0f);
+        setValue(processor, "cutoff", 1200.0f);
+        setValue(processor, "res", 0.5f);
+        setValue(processor, "lpf_on", 1.0f);
+        setValue(processor, "amount", 0.6f);
+        setValue(processor, "comp_on", 1.0f);
+        setValue(processor, "mix", 1.0f);
+        setValue(processor, "volume", 0.0f);
+        setValue(processor, "master_on", 1.0f);
+
+        const CrushJoints::ChainOrder custom {
+            CrushJoints::Stage::compressor,
+            CrushJoints::Stage::tube,
+            CrushJoints::Stage::filter,
+            CrushJoints::Stage::mech
+        };
+
+        processor.setChainOrder(custom);
+        check(processor.getChainOrder() == custom, "custom chain order is stored");
+
+        const auto actual = renderProcessor(processor, input);
+
+        CrushJoints::Distortion distortion;
+        CrushJoints::LadderFilter filter;
+        CrushJoints::Compressor compressor;
+        CrushJoints::Master master;
+        distortion.prepareToPlay(sampleRate);
+        filter.prepareToPlay(sampleRate, blockSize, 2);
+        compressor.prepareToPlay(sampleRate, blockSize, 2);
+        master.prepareToPlay(sampleRate, blockSize, 2);
+        distortion.setTubeAmount(0.7f);
+        distortion.setMechAmount(0.5f);
+        distortion.setTubeOn(true);
+        filter.setCutoff(1200.0f);
+        filter.setResonance(0.5f);
+        filter.setFilterOn(true);
+        compressor.setAmount(0.6f);
+        compressor.setPhatMode(false);
+        compressor.setCompressorOn(true);
+        compressor.reset();
+        master.setVolume(0.0f);
+        master.setMix(1.0f);
+        master.setMasterOn(true);
+
+        float maxDifference = 0.0f;
+
+        for (int offset = 0; offset < numSamples; offset += blockSize)
+        {
+            const int count = juce::jmin(blockSize, numSamples - offset);
+            juce::AudioBuffer<float> block(2, count);
+
+            for (int ch = 0; ch < 2; ++ch)
+                block.copyFrom(ch, 0, input, ch, offset, count);
+
+            for (const auto stage : custom)
+            {
+                switch (stage)
+                {
+                    case CrushJoints::Stage::mech:       distortion.processMech(block); break;
+                    case CrushJoints::Stage::filter:     filter.processBlock(block); break;
+                    case CrushJoints::Stage::tube:       distortion.processTube(block); break;
+                    case CrushJoints::Stage::compressor: compressor.processBlock(block); break;
+                }
+            }
+
+            master.processBlock(block, nullptr);
+
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < count; ++i)
+                    maxDifference = juce::jmax(maxDifference,
+                                               std::abs(block.getSample(ch, i) - actual.getSample(ch, offset + i)));
+        }
+
+        checkClose(maxDifference, 0.0f, 1.0e-5f, "processor follows a custom stage order");
+
+        const auto before = processor.getChainOrder();
+        processor.setChainOrder({ CrushJoints::Stage::mech, CrushJoints::Stage::mech,
+                                  CrushJoints::Stage::tube, CrushJoints::Stage::compressor });
+        check(processor.getChainOrder() == before, "invalid chain order is rejected");
+    }
+
     void testLegacyPresets()
     {
         CrushJointsAudioProcessor processor;
@@ -831,6 +943,7 @@ int main()
     testMidiLearn();
     testGainStaging();
     testSignalChainOrder();
+    testCustomChainOrder();
     testLegacyPresets();
     testMonoStereoLayouts();
     testParameterLocksAndRandomize();

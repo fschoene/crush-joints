@@ -150,6 +150,13 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     addToContent(inputMeter);
     addToContent(outputMeter);
 
+    // ---- Chain order ---------------------------------------------------------
+    chainStrip.onOrderChanged = [this](const CrushJoints::ChainOrder& order)
+    {
+        processorRef.setChainOrder(order);
+    };
+    addToContent(chainStrip);
+
     // ---- Gain staging --------------------------------------------------------
     gainGroup.setText("GAIN");
     addToContent(gainGroup);
@@ -442,7 +449,11 @@ void CrushJointsAudioProcessorEditor::layoutContent()
     deletePresetButton.setBounds(header.removeFromLeft(64).reduced(1, 0));
     randomizeButton.setBounds(header.removeFromRight(90).reduced(1, 0));
 
-    area.removeFromTop(10);
+    area.removeFromTop(8);
+
+    auto chainRow = area.removeFromTop(28);
+    chainStrip.setBounds(chainRow);
+    area.removeFromTop(6);
 
     auto footer = area.removeFromBottom(24);
     valueReadout.setBounds(footer.reduced(1));
@@ -770,6 +781,8 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
         presetBox.addSectionHeading("User - none saved yet");
     else
         addCategory(CrushJoints::PresetCategory::user, "User");
+
+    chainStrip.setOrder(processorRef.getChainOrder());
 
     const int currentProgram = processorRef.getCurrentProgram();
     presetBox.setSelectedId(juce::jlimit(1, juce::jmax(1, numPresets), currentProgram + 1),

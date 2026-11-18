@@ -864,11 +864,18 @@ namespace
             check(presets.getPreset(10).lpfOn, "Telephone filter is on");
             check(! presets.getPreset(10).compOn, "Telephone compressor is off");
 
+            check(presets.getPreset(0).chainOrder == CrushJoints::kDefaultChainOrder,
+                  "factory presets use the original chain order");
+
             auto custom = presets.getPreset(0);
             custom.name = "My Custom";
             custom.tube = 0.42f;
             custom.mech = 0.17f;
             custom.cutoff = 4321.0f;
+            custom.chainOrder = { CrushJoints::Stage::tube,
+                                  CrushJoints::Stage::mech,
+                                  CrushJoints::Stage::compressor,
+                                  CrushJoints::Stage::filter };
 
             const int customIndex = presets.saveUserPreset(custom);
             check(customIndex == 32, "custom preset is appended after factory presets");
@@ -880,6 +887,8 @@ namespace
             check(presets.getPreset(32).name == "My Custom", "custom preset name");
             checkClose(presets.getPreset(32).tube, 0.42f, 1.0e-6f, "custom preset tube");
             checkClose(presets.getPreset(32).cutoff, 4321.0f, 1.0e-3f, "custom preset cutoff");
+            check(presets.getPreset(32).chainOrder == custom.chainOrder,
+                  "custom preset chain order");
 
             custom.mech = 0.9f;
             check(presets.saveUserPreset(custom) == 32, "saving the same name overwrites");
@@ -907,6 +916,12 @@ namespace
                   "reloaded preset keeps the user category");
             check(reloaded.getPreset(32).name == "Renamed", "reloaded preset name");
             checkClose(reloaded.getPreset(32).mech, 0.9f, 1.0e-6f, "reloaded mech value");
+            check(reloaded.getPreset(32).chainOrder == CrushJoints::ChainOrder {
+                      CrushJoints::Stage::tube,
+                      CrushJoints::Stage::mech,
+                      CrushJoints::Stage::compressor,
+                      CrushJoints::Stage::filter
+                  }, "reloaded chain order");
             check(reloaded.deleteUserPreset(32), "user preset can be deleted");
             check(reloaded.getNumPresets() == 32, "deleting restores factory count");
         }

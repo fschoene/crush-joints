@@ -42,6 +42,7 @@ crush-joints/
     ├── PluginEditor.h/.cpp         # native JUCE editor
     ├── GUI/
     │   ├── CrushJointsLookAndFeel.h/.cpp  # dark blue / yellow theme
+    │   ├── ChainStrip.h/.cpp              # draggable stage-order strip
     │   ├── KnobSlider.h                   # rotary slider with right-click menu
     │   ├── LevelMeter.h/.cpp              # input/output peak meters
     │   └── LockButton.h/.cpp              # padlock button for randomize locks
@@ -53,6 +54,7 @@ crush-joints/
     │   └── Master.h/.cpp           # mix, volume, hard clip
     └── Common/
         ├── CamelCrusherCoeffs.h/.cpp  # 101-entry distortion tables (reverse-camel)
+        ├── ChainOrder.h               # stage enum, default order and encoding
         ├── CutoffCurve.h/.cpp         # original cutoff knob curve
         └── Presets.h/.cpp             # factory, CrushClone and user presets
 ```
@@ -131,13 +133,19 @@ Stereo input with mono output is rejected.
 
 ```
 Audio In
-  → Distortion: Mech stage
-  → LadderFilter (2-pole low-pass)
-  → Distortion: Tube stage
-  → Compressor (+ Phat)
+  → [reorderable: Mech, Filter, Tube, Compressor]
   → Master (mix + volume + hard clip)
   → Audio Out
 ```
+
+The default order is the measured original chain:
+
+```
+Mech → Filter → Tube → Compressor
+```
+
+Users can reorder the four effect stages with the CHAIN strip; Master is always
+last. The order is stored per preset and per A/B snapshot.
 
 `CrushJointsAudioProcessor::processBlock`:
 
@@ -150,8 +158,9 @@ Audio In
 5. Reads the APVTS parameters and pushes them into the DSP objects.
 6. If Mix is below 100 %, copies the post-input-gain signal into a pre-allocated
    dry buffer.
-7. Calls `distortion.processMech`, `filter.processBlock`,
-   `distortion.processTube` and `compressor.processBlock`, in that order.
+7. Walks the stored chain order and calls `distortion.processMech`,
+   `filter.processBlock`, `distortion.processTube` or
+   `compressor.processBlock` for each stage.
 8. If Gain Match is on, compares the input RMS with the mixed dry/wet RMS and
    applies a slow correction to both branches before Master. Master Volume is
    ignored while Gain Match is on.
@@ -207,6 +216,9 @@ Notes:
 - Right-clicking a knob opens a menu with Linear/Circular drag mode and MIDI
   Learn/clear actions. The drag mode applies to all knobs and is stored in the
   plugin state.
+- The CHAIN strip above the modules shows the four effect stages in processing
+  order and Master pinned last. Drag a chip to reorder; double-click resets the
+  original order.
 
 ## 6. Presets, programs and state
 
@@ -242,7 +254,9 @@ Notes:
 
 - `currentProgram`,
 - `knobDragMode`,
-- an `AB` child tree with both 15-value snapshots and the active slot,
+- a `CHAIN` child tree with the current stage order,
+- an `AB` child tree with both 15-value snapshots, their stage orders and the
+  active slot,
 - a `LOCKS` child tree with the seven randomize lock flags,
 - a `MIDI` child tree with the CC number assigned to each parameter.
 
@@ -315,8 +329,8 @@ bank including the legacy conversion.
 
 `Tests/ProcessorTests.cpp` (`CrushJointsProcessorTests`) covers A/B switching
 and copying, bus layouts, programs, state round-trip, user presets, randomize
-locks, the signal-chain order, meters, gain staging, MIDI learn mapping/state
-and the knob drag mode.
+locks, the signal-chain order, meters, gain staging, MIDI learn mapping/state,
+the knob drag mode and custom stage orders.
 
 ```sh
 ./build/CrushJointsTests_artefacts/Release/CrushJointsTests
