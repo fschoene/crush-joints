@@ -40,10 +40,10 @@ build/CrushJointsProcessorTests_artefacts/Release/CrushJointsProcessorTests
 | Processor tests | ✅ passing | `CrushJointsProcessorTests` |
 | Plugin entry point | ✅ working | `createPluginFilter()` present |
 | Processor/buses/state | ✅ working | stereo, mono/mono and mono/stereo; APVTS XML plus program, A/B and locks |
-| Parameter set | ✅ working | 12 parameters, editor attachments bound |
+| Parameter set | ✅ working | 13 parameters, editor attachments bound |
 | Distortion DSP | ✅ implemented | measured 101-entry Tube/Mech tables, Mech → Filter → Tube |
 | Filter DSP | ✅ implemented | 2-pole low-pass, Q = 1 + 6·Res, original cutoff curve, 10 ms ramps; the original's output limiter is missing |
-| Compressor DSP | ✅ implemented | measured model; Phat = instant detector; old design kept as hidden "Boom" |
+| Compressor DSP | ✅ implemented | measured model; Phat = instant detector; Boom exposed as a switch |
 | Master DSP | ✅ implemented | mix, volume, full bypass, ±0.9999 clip, 10 ms ramps, NaN/Inf cleanup |
 | Oversampling | ⚠️ not in path | deliberate: matches the original, keeps the dry/wet path latency-free |
 | Factory presets | ✅ working | Default + 20 Legacy/Original + 11 CrushClone, grouped |

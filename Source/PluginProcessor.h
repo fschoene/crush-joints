@@ -103,6 +103,7 @@ public:
     
     juce::AudioParameterFloat* amountParam;
     juce::AudioParameterChoice* phatParam;
+    juce::AudioParameterChoice* boomParam;
     juce::AudioParameterChoice* compOnParam;
     
     juce::AudioParameterFloat* volumeParam;
@@ -114,7 +115,7 @@ public:
 
 private:
     //==============================================================================
-    static constexpr int kNumParameters = 12;
+    static constexpr int kNumParameters = 13;
     using ParameterSnapshot = std::array<float, kNumParameters>;
 
     ParameterSnapshot captureParameterSnapshot() const;

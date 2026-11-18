@@ -500,6 +500,7 @@ namespace CrushJoints
             preset.volume = juce::jlimit(-24.0f, 12.0f, static_cast<float>(element->getDoubleAttribute("volume", 0.0)));
             preset.mix = juce::jlimit(0.0f, 1.0f, static_cast<float>(element->getDoubleAttribute("mix", 1.0)));
             preset.masterOn = element->getBoolAttribute("masterOn", true);
+            preset.boom = element->getBoolAttribute("boom", false);
             preset.category = PresetCategory::user;
 
             bool duplicate = false;
@@ -540,6 +541,7 @@ namespace CrushJoints
             element->setAttribute("volume", preset.volume);
             element->setAttribute("mix", preset.mix);
             element->setAttribute("masterOn", preset.masterOn ? 1 : 0);
+            element->setAttribute("boom", preset.boom ? 1 : 0);
         }
 
         const auto parent = userPresetFile.getParentDirectory();

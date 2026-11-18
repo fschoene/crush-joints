@@ -167,6 +167,7 @@ the editor.
 | Filter on | `lpf_on` | choice (Off/On) | — | false |
 | Amount | `amount` | float | 0.0–1.0 | 0.0 |
 | Phat | `phat` | choice (Off/On) | — | false |
+| Boom | `boom` | choice (Off/On) | — | false |
 | Compressor on | `comp_on` | choice (Off/On) | — | true |
 | Volume | `volume` | float dB | −24–+12 | 0.0 |
 | Mix | `mix` | float | 0.0–1.0 | 1.0 |
@@ -181,7 +182,7 @@ Notes:
 - `cutoff` stores Hz, but its `NormalisableRange` uses the measured knob curve
   (`CutoffCurve`), so the knob, host automation and preset conversion share one
   law.
-- The five switches are two-choice parameters (`Off`/`On`), not
+- The six switches are two-choice parameters (`Off`/`On`), not
   `AudioParameterBool`. This keeps their stored value discrete (0/1) when a host
   sends an arbitrary normalised value, which pluginval and DAW automation
   expect.

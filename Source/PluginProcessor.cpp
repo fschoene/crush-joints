@@ -62,6 +62,7 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
                 // Compressor parameters
                 std::make_unique<juce::AudioParameterFloat>("amount", "Amount", 0.0f, 1.0f, 0.0f),
                 std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("phat", "Phat Mode", false)),
+                std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("boom", "Boom Mode", false)),
                 std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("comp_on", "Compressor On", true)),
                 
                 // Master parameters
@@ -82,6 +83,7 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
     
     amountParam = (juce::AudioParameterFloat*)apvts.getParameter("amount");
     phatParam = (juce::AudioParameterChoice*)apvts.getParameter("phat");
+    boomParam = (juce::AudioParameterChoice*)apvts.getParameter("boom");
     compOnParam = (juce::AudioParameterChoice*)apvts.getParameter("comp_on");
     
     volumeParam = (juce::AudioParameterFloat*)apvts.getParameter("volume");
@@ -91,7 +93,7 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
     parameterRefs = {
         tubeParam, mechParam, tubeOnParam,
         cutoffParam, resParam, lpfOnParam,
-        amountParam, phatParam, compOnParam,
+        amountParam, phatParam, boomParam, compOnParam,
         volumeParam, mixParam, masterOnParam
     };
 
@@ -213,6 +215,7 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 
     compressor.setAmount(amountParam->get());
     compressor.setPhatMode(isOn(phatParam));
+    compressor.setBoomMode(isOn(boomParam));
     compressor.setCompressorOn(isOn(compOnParam));
 
     const bool masterIsOn = isOn(masterOnParam);
@@ -491,6 +494,7 @@ void CrushJointsAudioProcessor::applyPreset(const CrushJoints::Preset& preset)
     *lpfOnParam    = preset.lpfOn ? 1 : 0;
     *amountParam   = preset.amount;
     *phatParam     = preset.phat ? 1 : 0;
+    *boomParam     = preset.boom ? 1 : 0;
     *compOnParam   = preset.compOn ? 1 : 0;
     *volumeParam   = preset.volume;
     *mixParam      = preset.mix;
@@ -509,6 +513,7 @@ CrushJoints::Preset CrushJointsAudioProcessor::captureAsPreset(const juce::Strin
     preset.lpfOn = isOn(lpfOnParam);
     preset.amount = amountParam->get();
     preset.phat = isOn(phatParam);
+    preset.boom = isOn(boomParam);
     preset.compOn = isOn(compOnParam);
     preset.volume = volumeParam->get();
     preset.mix = mixParam->get();

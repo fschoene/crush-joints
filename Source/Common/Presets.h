@@ -29,6 +29,7 @@ namespace CrushJoints
         float mix = 1.0f;
         bool masterOn = true;
         PresetCategory category = PresetCategory::crushClone;
+        bool boom = false;
     };
 
     /**

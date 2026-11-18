@@ -183,12 +183,16 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     addToContent(amountLabel);
 
     configureToggle(phatButton, "PHAT");
+    configureToggle(boomButton, "BOOM");
+    boomButton.setTooltip("Boom: extra parallel low-end compression (not in the original)");
     configureToggle(compOnButton, "ON");
     addToContent(phatButton);
+    addToContent(boomButton);
     addToContent(compOnButton);
 
     amountAttachment = std::make_unique<SliderAttachment>(apvts, "amount", amountSlider);
     phatAttachment   = std::make_unique<ButtonAttachment>(apvts, "phat", phatButton);
+    boomAttachment   = std::make_unique<ButtonAttachment>(apvts, "boom", boomButton);
     compOnAttachment = std::make_unique<ButtonAttachment>(apvts, "comp_on", compOnButton);
 
     // ---- Master --------------------------------------------------------------
@@ -253,6 +257,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     hookToggleReadout(lpfOnButton, "FILTER");
     hookToggleReadout(compOnButton, "COMPRESSOR");
     hookToggleReadout(phatButton, "PHAT");
+    hookToggleReadout(boomButton, "BOOM");
     hookToggleReadout(masterOnButton, "MASTER");
 
     hookReadout(tubeSlider, "TUBE");
@@ -393,13 +398,23 @@ void CrushJointsAudioProcessorEditor::layoutContent()
                             LockButton* lock2,
                             juce::Slider* slider2,
                             juce::ToggleButton& toggle1,
-                            juce::ToggleButton* toggle2)
+                            juce::ToggleButton* toggle2,
+                            juce::ToggleButton* toggle3)
     {
         group.setBounds(bounds);
         auto content = bounds.reduced(10).withTrimmedTop(20);
 
-        auto toggleArea = content.removeFromBottom(28);
-        if (toggle2 != nullptr)
+        auto toggleArea = content.removeFromBottom(toggle3 != nullptr ? 56 : 28);
+        if (toggle3 != nullptr)
+        {
+            // Three switches: ON and PHAT on the first row, BOOM centred below.
+            auto topRow = toggleArea.removeFromTop(28);
+            toggle1.setBounds(topRow.removeFromLeft(topRow.getWidth() / 2).reduced(2, 0));
+            toggle2->setBounds(topRow.reduced(2, 0));
+            toggle3->setBounds(toggleArea.withSizeKeepingCentre(
+                juce::jmin(toggleArea.getWidth(), 90), 24));
+        }
+        else if (toggle2 != nullptr)
         {
             toggle1.setBounds(toggleArea.removeFromLeft(toggleArea.getWidth() / 2).reduced(2, 0));
             toggle2->setBounds(toggleArea.reduced(2, 0));
@@ -428,22 +443,22 @@ void CrushJointsAudioProcessorEditor::layoutContent()
     layoutModule(columns.removeFromLeft(columnWidth), distortionGroup,
                  tubeLabel, tubeLock, tubeSlider,
                  &mechLabel, &mechLock, &mechSlider,
-                 tubeOnButton, nullptr);
+                 tubeOnButton, nullptr, nullptr);
 
     layoutModule(columns.removeFromLeft(columnWidth), filterGroup,
                  cutoffLabel, cutoffLock, cutoffSlider,
                  &resLabel, &resLock, &resSlider,
-                 lpfOnButton, nullptr);
+                 lpfOnButton, nullptr, nullptr);
 
     layoutModule(columns.removeFromLeft(columnWidth), compressorGroup,
                  amountLabel, amountLock, amountSlider,
                  nullptr, nullptr, nullptr,
-                 compOnButton, &phatButton);
+                 compOnButton, &phatButton, &boomButton);
 
     layoutModule(columns, masterGroup,
                  volumeLabel, volumeLock, volumeSlider,
                  &mixLabel, &mixLock, &mixSlider,
-                 masterOnButton, nullptr);
+                 masterOnButton, nullptr, nullptr);
 }
 
 //==============================================================================
@@ -478,7 +493,7 @@ void CrushJointsAudioProcessorEditor::updateModuleVisuals()
             &resSlider, &cutoffLock, &resLock },
           lpfOnButton.getToggleState());
 
-    apply({ &compressorGroup, &amountLabel, &amountSlider, &amountLock, &phatButton },
+    apply({ &compressorGroup, &amountLabel, &amountSlider, &amountLock, &phatButton, &boomButton },
           compOnButton.getToggleState());
 
     apply({ &masterGroup, &volumeLabel, &mixLabel, &volumeSlider,
@@ -490,6 +505,7 @@ void CrushJointsAudioProcessorEditor::updateModuleVisuals()
     lpfOnButton.setAlpha(1.0f);
     compOnButton.setAlpha(1.0f);
     phatButton.setAlpha(masterOn && compOnButton.getToggleState() ? 1.0f : 0.38f);
+    boomButton.setAlpha(masterOn && compOnButton.getToggleState() ? 1.0f : 0.38f);
     masterOnButton.setAlpha(1.0f);
 }
 

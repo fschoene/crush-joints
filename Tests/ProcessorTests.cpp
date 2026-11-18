@@ -81,6 +81,7 @@ namespace
         check(processor.getCurrentProgram() == 0, "initial program is Default");
 
         processor.setCurrentProgram(3); // GTR Crunch
+        checkClose(getValue(processor, "boom"), 0.0f, 0.0f, "factory presets start with Boom off");
         check(processor.getCurrentProgram() == 3, "current program index");
         checkClose(getValue(processor, "tube"), 0.4f, 1.0e-4f, "GTR Crunch tube");
         checkClose(getValue(processor, "cutoff"), 6000.0f, 1.0e-3f, "GTR Crunch cutoff");
@@ -92,18 +93,21 @@ namespace
         processor.setActiveABSlot(1);
         setValue(processor, "tube", 0.3f);
         processor.setCurrentProgram(3); // active B becomes GTR Crunch
+        setValue(processor, "boom", 1.0f);
 
         juce::MemoryBlock state;
         processor.getStateInformation(state);
 
         processor.setCurrentProgram(0);
         setValue(processor, "tube", 0.9f);
+        setValue(processor, "boom", 0.0f);
 
         processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
 
         check(processor.getCurrentProgram() == 3, "program index survives state restore");
         check(processor.getActiveABSlot() == 1, "active A/B slot survives state restore");
         checkClose(getValue(processor, "tube"), 0.4f, 1.0e-4f, "parameters survive state restore");
+        checkClose(getValue(processor, "boom"), 1.0f, 0.0f, "Boom survives state restore");
 
         processor.setActiveABSlot(0);
         checkClose(getValue(processor, "tube"), 0.6f, 1.0e-4f, "slot A survives state restore");
@@ -315,6 +319,18 @@ namespace
             const auto amountZeroPhat = renderProcessor(processor, lowInput);
             check(std::abs(rmsOfBuffer(amountZeroPhat) - rmsOfBuffer(amountZeroNoPhat)) > 0.0005f,
                   "phat mode is audible at Amount 0");
+
+            // Boom is an extra stage behind the compressor and must change the
+            // low end even when Phat is off.
+            setValue(processor, "phat", 0.0f);
+            setValue(processor, "amount", 0.5f);
+            setValue(processor, "boom", 0.0f);
+            const auto noBoom = renderProcessor(processor, lowInput);
+            setValue(processor, "boom", 1.0f);
+            const auto withBoom = renderProcessor(processor, lowInput);
+            check(std::abs(rmsOfBuffer(withBoom) - rmsOfBuffer(noBoom)) > 0.001f,
+                  "boom mode changes the low-frequency output");
+            setValue(processor, "boom", 0.0f);
         }
     }
 

@@ -167,10 +167,10 @@ Starts after the v1 release work. Initial scope:
 - [ ] Pixel-exact CamelCrusher styling (the current theme is inspired, not a
       reproduction).
 - [ ] Optional "intelligent" Randomize constraints to avoid extreme settings.
-- [ ] Expose the **Boom** compressor mode (see below): parameter, editor
+- [x] Expose the **Boom** compressor mode (see below): parameter, editor
       control, state and preset support, and a decision on its final name.
 
-### Boom mode (hidden compressor option)
+### Boom mode (compressor option)
 
 The earlier CrushJoints Phat design (itself inspired by CrushClone's parallel
 compression) is a 120 Hz +8 dB low shelf feeding a heavy parallel compressor
@@ -180,8 +180,9 @@ detector and release timing ([MEASUREMENTS.md](MEASUREMENTS.md) §6). The design
 is kept as a hidden stage of `Compressor` called **Boom** (working name; "Cloud"
 was the other candidate):
 
-- `Compressor::setBoomMode(bool)` switches it on at DSP level; there is no
-  APVTS parameter, no editor control and no state entry yet.
+- Exposed as the `boom` Off/On parameter, with a **BOOM** switch in the
+  Compressor module, state/preset support and a user-preset XML attribute.
+  `Compressor::setBoomMode(bool)` does the DSP switching.
 - It runs behind the main compressor: the compressed signal is low-shelf
   boosted (120 Hz, +8 dB), squashed by a fixed heavy compressor (−18 dB, 6:1,
   5 ms / 100 ms) and crossfaded back in (30 % to 50 % with Amount, 20 ms fade).
@@ -189,10 +190,11 @@ was the other candidate):
   can add up to +40 dB, so a leg fed from the input would sit far below the main
   path and never be heard.
 - `Tests/DSPTests.cpp` (`testCompressorBoom`) checks that it is off by default,
-  stays finite and adds low-end level when on.
-- Open questions for exposing it: an extra toggle versus a third Phat state, its
-  threshold and ratio against typical material, preset storage, and whether it
-  follows Amount or gets its own control.
+  stays finite and adds low-end level when on. `Tests/ProcessorTests.cpp`
+  checks that the parameter changes the low end and survives state restore.
+- It is an extra switch rather than a third Phat state, follows Amount, and is
+  stored with the other preset parameters (default off). The final name is still
+  open; "Boom" is the working name.
 
 ### V2 notes
 

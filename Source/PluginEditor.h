@@ -82,6 +82,7 @@ private:
     juce::Slider amountSlider;
     LockButton amountLock;
     juce::ToggleButton phatButton;
+    juce::ToggleButton boomButton;
     juce::ToggleButton compOnButton;
 
     juce::GroupComponent masterGroup;
@@ -103,7 +104,7 @@ private:
     std::unique_ptr<SliderAttachment> volumeAttachment, mixAttachment;
 
     std::unique_ptr<ButtonAttachment> tubeOnAttachment, lpfOnAttachment;
-    std::unique_ptr<ButtonAttachment> phatAttachment, compOnAttachment, masterOnAttachment;
+    std::unique_ptr<ButtonAttachment> phatAttachment, boomAttachment, compOnAttachment, masterOnAttachment;
 
     bool updatingPresetBox = false;
 
