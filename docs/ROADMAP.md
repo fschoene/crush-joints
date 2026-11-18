@@ -10,7 +10,7 @@ in [MEASUREMENTS.md](MEASUREMENTS.md), the code design in
 | Version | Status | Summary |
 |---------|--------|---------|
 | **Version 1** | Core complete; release validation finishing | Faithful CamelCrusher clone plus the workflow needed to use it: full DSP chain, original 20-program bank plus CrushClone presets, user presets, mono/stereo support, A/B and a resizable editor |
-| **Version 2** | Planned, not started | GUI and workflow upgrades: output meter, knob modes/MIDI Learn, accessibility, final styling, smarter Randomize, exposed Boom mode |
+| **Version 2** | In progress | GUI and workflow upgrades: input/output meters, knob modes/MIDI Learn, accessibility, final styling, smarter Randomize, exposed Boom mode |
 
 ## Version 1 — faithful clone + modern workflow
 
@@ -161,7 +161,8 @@ Source of truth: [MEASUREMENTS.md](MEASUREMENTS.md), produced with
 
 Starts after the v1 release work. Initial scope:
 
-- [ ] Output level meter / clipping indicator fed by the processor.
+- [x] Input and output peak meters with latched clipping indicators, fed by
+      the processor.
 - [ ] Right-click knob menu with Linear/Circular drag and MIDI Learn.
 - [ ] Keyboard navigation and accessibility labels.
 - [ ] Pixel-exact CamelCrusher styling (the current theme is inspired, not a
@@ -199,9 +200,8 @@ was the other candidate):
 ### V2 notes
 
 - Additional features only enter V2 by promoting an item from the backlog.
-- The output meter needs a processor-side level report; MIDI Learn needs a
-  persistent mapping model; accessibility needs labels and a keyboard focus
-  order. Design these before implementation.
+- MIDI Learn needs a persistent mapping model; accessibility needs labels and a
+  keyboard focus order. Design these before implementation.
 
 ## Guiding principles
 

@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: **2026-10-29**.
+Last updated: **2026-11-18**.
 
 A factual snapshot of the repository: build, tests, validation, known gaps and
 deliberate deviations. How the code is organised is in
@@ -50,7 +50,7 @@ build/CrushJointsProcessorTests_artefacts/Release/CrushJointsProcessorTests
 | User presets | ✅ working | save, overwrite, delete; XML in user app data |
 | Program API | ✅ working | real current program, host names and renames |
 | A/B comparison | ✅ working | processor snapshots; A/B and copy in the editor |
-| GUI shell | ⚠️ partial | labels, theme, readout, reset, locks, resizing, bypass dimming; meter, MIDI Learn, knob modes and accessibility are missing |
+| GUI shell | ⚠️ partial | labels, theme, readout, reset, locks, resizing, bypass dimming and input/output meters; MIDI Learn, knob modes and accessibility are missing |
 | Host validation | ✅ Reaper + validators | pluginval and auval pass; Reaper manual pass covers automation, presets, reload, A/B and bypass. Logic not installed |
 
 ## 3. Tests and validation
@@ -70,7 +70,8 @@ recorded original behaviour (static curve, dynamics, stereo link, bypass,
 switch-on, Boom), master clipping/bypass/mix/smoothing and the preset bank
 including the legacy conversion. `CrushJointsProcessorTests` covers A/B
 switching and copying, bus layouts, programs, state round-trip, user presets,
-randomize locks and the signal-chain order.
+randomize locks, the signal-chain order and the input/output meters with clip
+indicators.
 
 ### Validation results
 
@@ -135,9 +136,10 @@ Ordered roughly by impact. "Measured" items come from
 2. **No oversampling.** This matches the original and keeps the dry/wet path
    latency-free, but high Mech settings can alias like the original. The
    `Oversampler` wrapper exists for a future optional mode.
-3. **GUI feature gaps.** No output level meter, MIDI Learn, Linear/Circular
-   knob menu, keyboard navigation or accessibility labels. The theme is
-   CamelCrusher-inspired, not pixel-exact. Tracked for Version 2.
+3. **GUI feature gaps.** Input/output meters are implemented; MIDI Learn,
+   Linear/Circular knob menu, keyboard navigation and accessibility labels are
+   not. The theme is CamelCrusher-inspired, not pixel-exact. Tracked for
+   Version 2.
 4. **Randomize can produce extreme settings.** It respects locks and leaves
    switches alone, but can set several parameters to their extremes at once.
 5. **Master volume range is wider than the original (deliberate).** The plugin

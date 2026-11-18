@@ -68,6 +68,7 @@ target_sources(CrushJoints
         Source/PluginEditor.cpp
         Source/GUI/CrushJointsLookAndFeel.cpp
         Source/GUI/LockButton.cpp
+        Source/GUI/LevelMeter.cpp
         Source/DSP/Oversampler.cpp
         Source/DSP/Distortion.cpp
         Source/DSP/LadderFilter.cpp
@@ -148,6 +149,7 @@ if(CRUSHJOINTS_BUILD_TESTS)
             Source/PluginEditor.cpp
             Source/GUI/CrushJointsLookAndFeel.cpp
             Source/GUI/LockButton.cpp
+            Source/GUI/LevelMeter.cpp
             Source/DSP/Distortion.cpp
             Source/DSP/LadderFilter.cpp
             Source/DSP/Compressor.cpp

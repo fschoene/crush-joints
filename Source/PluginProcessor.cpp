@@ -171,6 +171,12 @@ void CrushJointsAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     dryBuffer.setSize(numChannels, samplesPerBlock, false, false, true);
     dryBuffer.clear();
 
+    meterSampleRate = sampleRate;
+    inputPeak.store(0.0f);
+    outputPeak.store(0.0f);
+    inputClipped.store(false);
+    outputClipped.store(false);
+
     // No oversampling in the current signal path, so the plugin reports no
     // added latency.
     setLatencySamples(0);
@@ -203,6 +209,10 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     {
         buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
     }
+
+    float inputBlockPeak = 0.0f;
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        inputBlockPeak = juce::jmax(inputBlockPeak, buffer.getMagnitude(ch, 0, numSamples));
 
     // Push the current parameter values into the DSP modules.
     distortion.setTubeAmount(tubeParam->get());
@@ -242,6 +252,40 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     distortion.processTube(buffer);
     compressor.processBlock(buffer);
     master.processBlock(buffer, needsDrySignal ? &dryBuffer : nullptr);
+
+    float outputBlockPeak = 0.0f;
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        outputBlockPeak = juce::jmax(outputBlockPeak, buffer.getMagnitude(ch, 0, numSamples));
+
+    const float decay = numSamples > 0
+                            ? std::exp(-static_cast<float>(numSamples)
+                                       / (0.25f * static_cast<float>(meterSampleRate)))
+                            : 1.0f;
+
+    inputPeak.store(juce::jmax(inputBlockPeak, inputPeak.load() * decay));
+    outputPeak.store(juce::jmax(outputBlockPeak, outputPeak.load() * decay));
+
+    if (inputBlockPeak >= 1.0f)
+        inputClipped.store(true);
+
+    if (outputBlockPeak >= 0.9999f)
+        outputClipped.store(true);
+}
+
+CrushJointsAudioProcessor::MeterLevels CrushJointsAudioProcessor::getInputLevels() const noexcept
+{
+    return { inputPeak.load(), inputClipped.load() };
+}
+
+CrushJointsAudioProcessor::MeterLevels CrushJointsAudioProcessor::getOutputLevels() const noexcept
+{
+    return { outputPeak.load(), outputClipped.load() };
+}
+
+void CrushJointsAudioProcessor::clearClipIndicators() noexcept
+{
+    inputClipped.store(false);
+    outputClipped.store(false);
 }
 
 //==============================================================================

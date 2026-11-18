@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "GUI/CrushJointsLookAndFeel.h"
 #include "GUI/LockButton.h"
+#include "GUI/LevelMeter.h"
 
 using CrushJointsLookAndFeel = CrushJoints::CrushJointsLookAndFeel;
 using LockButton = CrushJoints::LockButton;
@@ -32,6 +33,7 @@ private:
     void timerCallback() override;
     void updateFromProcessor();
     void updateModuleVisuals();
+    void updateMeters();
     void layoutContent();
 
     void addToContent(juce::Component& component) { contentComponent.addAndMakeVisible(component); }
@@ -57,6 +59,8 @@ private:
     juce::TextButton randomizeButton;
 
     juce::Label valueReadout;
+    CrushJoints::LevelMeter inputMeter;
+    CrushJoints::LevelMeter outputMeter;
 
     // GUI Components
     juce::GroupComponent distortionGroup;

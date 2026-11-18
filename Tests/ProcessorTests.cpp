@@ -334,6 +334,51 @@ namespace
         }
     }
 
+    void testMeters()
+    {
+        constexpr double sampleRate = 44100.0;
+        constexpr int numSamples = 4410;
+
+        CrushJointsAudioProcessor processor;
+        processor.prepareToPlay(sampleRate, 512);
+
+        setValue(processor, "tube_on", 0.0f);
+        setValue(processor, "comp_on", 0.0f);
+        setValue(processor, "lpf_on", 0.0f);
+        setValue(processor, "master_on", 1.0f);
+        setValue(processor, "volume", 0.0f);
+        setValue(processor, "mix", 1.0f);
+
+        auto makeInput = [](float amplitude)
+        {
+            juce::AudioBuffer<float> buffer(2, numSamples);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < numSamples; ++i)
+                    buffer.setSample(ch, i, amplitude * std::sin(
+                        2.0f * juce::MathConstants<float>::pi * 440.0f
+                        * static_cast<float>(i) / 44100.0f));
+            return buffer;
+        };
+
+        renderProcessor(processor, makeInput(0.5f));
+
+        auto input = processor.getInputLevels();
+        auto output = processor.getOutputLevels();
+        check(input.peak > 0.4f && ! input.clipped, "input meter reports the input peak");
+        check(output.peak > 0.4f && ! output.clipped, "output meter reports the output peak");
+
+        renderProcessor(processor, makeInput(2.0f));
+
+        input = processor.getInputLevels();
+        output = processor.getOutputLevels();
+        check(input.clipped, "input clip indicator latches");
+        check(output.clipped, "output clip indicator latches");
+
+        processor.clearClipIndicators();
+        check(! processor.getInputLevels().clipped && ! processor.getOutputLevels().clipped,
+              "clip indicators clear");
+    }
+
     // The original runs Mech -> Filter -> Tube -> Compressor (docs/MEASUREMENTS.md
     // section 7). The processor must match that chain built by hand.
     void testSignalChainOrder()
@@ -665,6 +710,7 @@ int main()
     testABComparison();
     testProgramsAndState();
     testProcessorDspWiring();
+    testMeters();
     testSignalChainOrder();
     testLegacyPresets();
     testMonoStereoLayouts();

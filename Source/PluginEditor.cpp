@@ -132,6 +132,19 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     valueReadout.setText("Preset: Default", juce::dontSendNotification);
     addToContent(valueReadout);
 
+    inputMeter.setLabel("IN");
+    outputMeter.setLabel("OUT");
+    auto clearClips = [this]
+    {
+        processorRef.clearClipIndicators();
+        inputMeter.setClipped(false);
+        outputMeter.setClipped(false);
+    };
+    inputMeter.setClipResetCallback(clearClips);
+    outputMeter.setClipResetCallback(clearClips);
+    addToContent(inputMeter);
+    addToContent(outputMeter);
+
     // ---- Distortion ----------------------------------------------------------
     distortionGroup.setText("DISTORTION");
     addToContent(distortionGroup);
@@ -303,7 +316,8 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     processorRef.addChangeListener(this);
     updateFromProcessor();
     updateModuleVisuals();
-    startTimerHz(10);
+    updateMeters();
+    startTimerHz(30);
 
     // The window can be scaled from 80% to 150%; the content is laid out once
     // in design coordinates and transformed as a whole.
@@ -372,6 +386,11 @@ void CrushJointsAudioProcessorEditor::layoutContent()
     area.removeFromTop(10);
 
     auto footer = area.removeFromBottom(24);
+    const int meterWidth = juce::jmin(190, footer.getWidth() / 3);
+    inputMeter.setBounds(footer.removeFromLeft(meterWidth));
+    footer.removeFromLeft(8);
+    outputMeter.setBounds(footer.removeFromLeft(meterWidth));
+    footer.removeFromLeft(8);
     valueReadout.setBounds(footer.reduced(1));
     area.removeFromBottom(8);
 
@@ -471,6 +490,18 @@ void CrushJointsAudioProcessorEditor::changeListenerCallback(juce::ChangeBroadca
 void CrushJointsAudioProcessorEditor::timerCallback()
 {
     updateModuleVisuals();
+    updateMeters();
+}
+
+void CrushJointsAudioProcessorEditor::updateMeters()
+{
+    const auto input = processorRef.getInputLevels();
+    const auto output = processorRef.getOutputLevels();
+
+    inputMeter.setLevel(input.peak);
+    inputMeter.setClipped(input.clipped);
+    outputMeter.setLevel(output.peak);
+    outputMeter.setClipped(output.clipped);
 }
 
 void CrushJointsAudioProcessorEditor::updateModuleVisuals()

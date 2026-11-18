@@ -28,6 +28,20 @@ public:
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     //==============================================================================
+    struct MeterLevels
+    {
+        float peak = 0.0f;   // linear, 1.0 = 0 dBFS
+        bool clipped = false;
+    };
+
+    /** Peak levels of the last processed block, with a short decay. */
+    MeterLevels getInputLevels() const noexcept;
+    MeterLevels getOutputLevels() const noexcept;
+
+    /** Clears the latched input/output clip indicators. */
+    void clearClipIndicators() noexcept;
+
+    //==============================================================================
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override;
 
@@ -137,6 +151,13 @@ private:
     mutable juce::CriticalSection abLock;
 
     std::array<std::atomic<bool>, numLockableParameters> parameterLocks {};
+
+    // Meter state, written by the audio thread and read by the editor.
+    std::atomic<float> inputPeak { 0.0f };
+    std::atomic<float> outputPeak { 0.0f };
+    std::atomic<bool> inputClipped { false };
+    std::atomic<bool> outputClipped { false };
+    double meterSampleRate = 44100.0;
 
     // DSP processors
     CrushJoints::Distortion distortion;
