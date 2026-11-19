@@ -589,15 +589,17 @@ void CrushJointsAudioProcessorEditor::showSavePresetDialog()
     window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
     window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
 
+    juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
+
     window->enterModalState(true,
-                            juce::ModalCallbackFunction::create([this, window](int result)
+                            juce::ModalCallbackFunction::create([safeThis, window](int result)
                             {
-                                if (result != 1)
+                                if (result != 1 || safeThis == nullptr)
                                     return;
 
                                 const auto name = window->getTextEditorContents("name");
 
-                                if (processorRef.saveUserPreset(name) < 0)
+                                if (safeThis->processorRef.saveUserPreset(name) < 0)
                                 {
                                     juce::AlertWindow::showMessageBoxAsync(
                                         juce::MessageBoxIconType::WarningIcon,
@@ -618,6 +620,8 @@ void CrushJointsAudioProcessorEditor::showDeletePresetDialog()
 
     const auto name = processorRef.getProgramName(currentProgram);
 
+    juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
+
     juce::AlertWindow::showOkCancelBox(
         juce::MessageBoxIconType::QuestionIcon,
         "Delete Preset",
@@ -625,9 +629,9 @@ void CrushJointsAudioProcessorEditor::showDeletePresetDialog()
         "Delete",
         "Cancel",
         this,
-        juce::ModalCallbackFunction::create([this, currentProgram](int result)
+        juce::ModalCallbackFunction::create([safeThis, currentProgram](int result)
         {
-            if (result != 0)
-                processorRef.deleteUserPreset(currentProgram);
+            if (result != 0 && safeThis != nullptr)
+                safeThis->processorRef.deleteUserPreset(currentProgram);
         }));
 }

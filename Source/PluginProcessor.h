@@ -132,7 +132,7 @@ private:
     // A/B parameter snapshots (normalised 0..1 values) and active slot.
     ParameterSnapshot abSlots[2] {};
     int activeABSlot = 0;
-    int currentProgram = 0;
+    std::atomic<int> currentProgram { 0 };
     mutable juce::CriticalSection abLock;
 
     std::array<std::atomic<bool>, numLockableParameters> parameterLocks {};

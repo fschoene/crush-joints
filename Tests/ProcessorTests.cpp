@@ -80,6 +80,11 @@ namespace
         check(processor.getNumPrograms() >= 12, "factory program count");
         check(processor.getCurrentProgram() == 0, "initial program is Default");
 
+        processor.setCurrentProgram(-1);
+        check(processor.getCurrentProgram() == 0, "invalid negative program is ignored");
+        processor.setCurrentProgram(9999);
+        check(processor.getCurrentProgram() == 0, "invalid high program is ignored");
+
         processor.setCurrentProgram(3); // GTR Crunch
         check(processor.getCurrentProgram() == 3, "current program index");
         checkClose(getValue(processor, "tube"), 0.4f, 1.0e-4f, "GTR Crunch tube");
@@ -110,6 +115,15 @@ namespace
 
         processor.setActiveABSlot(1);
         checkClose(getValue(processor, "tube"), 0.4f, 1.0e-4f, "slot B survives state restore");
+
+        const auto tubeBeforeBadState = getValue(processor, "tube");
+        juce::XmlElement wrongRoot("not-a-crushjoints-state");
+        wrongRoot.setAttribute("tube", 0.9);
+        juce::MemoryBlock wrongState;
+        juce::AudioProcessor::copyXmlToBinary(wrongRoot, wrongState);
+        processor.setStateInformation(wrongState.getData(), static_cast<int>(wrongState.getSize()));
+        checkClose(getValue(processor, "tube"), tubeBeforeBadState, 1.0e-6f,
+                   "a state with a foreign root tag is ignored");
     }
 
     void renderEditorSnapshot()

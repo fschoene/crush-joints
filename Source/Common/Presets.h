@@ -82,5 +82,6 @@ namespace CrushJoints
         std::vector<Preset> factoryPresets;
         std::vector<Preset> userPresets;
         juce::File userPresetFile;
+        mutable juce::CriticalSection presetLock;
     };
 }

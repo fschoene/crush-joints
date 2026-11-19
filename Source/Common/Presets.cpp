@@ -8,6 +8,21 @@ namespace CrushJoints
 {
     namespace
     {
+        constexpr juce::int64 kMaxPresetFileBytes = 2 * 1024 * 1024;
+
+        float finiteAttribute(const juce::XmlElement& element,
+                              const char* name,
+                              float defaultValue)
+        {
+            const auto text = element.getStringAttribute(name).trim();
+
+            if (text.isEmpty())
+                return defaultValue;
+
+            const double value = text.getDoubleValue();
+            return std::isfinite(value) ? static_cast<float>(value) : defaultValue;
+        }
+
         struct LegacyPresetData
         {
             const char* name;
@@ -275,39 +290,68 @@ namespace CrushJoints
 
     juce::File Presets::getDefaultUserPresetFile()
     {
-        return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-                   .getChildFile("CrushJoints")
-                   .getChildFile("Presets.xml");
+        auto directory = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+
+       #if JUCE_MAC
+        directory = directory.getChildFile("Application Support");
+       #endif
+
+        return directory.getChildFile("CrushJoints").getChildFile("Presets.xml");
     }
 
     void Presets::initPresets()
     {
+        const juce::ScopedLock lock(presetLock);
+
         // Factory presets are rebuilt from code every time; user presets are
         // loaded from disk after them.
         factoryPresets.clear();
         userPresets.clear();
         createFactoryPresets();
         createLegacyPresets();
+
+       #if JUCE_MAC
+        // The original location was ~/Library/CrushJoints. Move the file into
+        // Application Support once, without touching files in tests that use a
+        // custom preset path.
+        if (userPresetFile == getDefaultUserPresetFile())
+        {
+            const auto legacy = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                                    .getChildFile("CrushJoints")
+                                    .getChildFile("Presets.xml");
+
+            if (! userPresetFile.existsAsFile() && legacy.existsAsFile())
+            {
+                userPresetFile.getParentDirectory().createDirectory();
+                legacy.copyFileTo(userPresetFile);
+            }
+        }
+       #endif
+
         loadUserPresets();
     }
 
     int Presets::getNumPresets() const
     {
+        const juce::ScopedLock lock(presetLock);
         return static_cast<int>(factoryPresets.size() + userPresets.size());
     }
 
     int Presets::getNumFactoryPresets() const
     {
+        const juce::ScopedLock lock(presetLock);
         return static_cast<int>(factoryPresets.size());
     }
 
     int Presets::getNumUserPresets() const
     {
+        const juce::ScopedLock lock(presetLock);
         return static_cast<int>(userPresets.size());
     }
 
     int Presets::getNumLegacyPresets() const
     {
+        const juce::ScopedLock lock(presetLock);
         int count = 0;
 
         for (const auto& preset : factoryPresets)
@@ -319,6 +363,7 @@ namespace CrushJoints
 
     int Presets::getNumCrushClonePresets() const
     {
+        const juce::ScopedLock lock(presetLock);
         int count = 0;
 
         for (const auto& preset : factoryPresets)
@@ -330,16 +375,20 @@ namespace CrushJoints
 
     PresetCategory Presets::getPresetCategory(int index) const
     {
-        if (index < 0 || index >= getNumPresets())
+        const juce::ScopedLock lock(presetLock);
+
+        if (index < 0 || index >= static_cast<int>(factoryPresets.size() + userPresets.size()))
             return PresetCategory::crushClone;
 
-        return isFactoryPreset(index)
+        return index < static_cast<int>(factoryPresets.size())
                    ? factoryPresets[static_cast<size_t>(index)].category
                    : PresetCategory::user;
     }
 
     Preset Presets::getPreset(int index) const
     {
+        const juce::ScopedLock lock(presetLock);
+
         if (index >= 0 && index < static_cast<int>(factoryPresets.size()))
             return factoryPresets[static_cast<size_t>(index)];
 
@@ -353,11 +402,13 @@ namespace CrushJoints
 
     bool Presets::isFactoryPreset(int index) const
     {
+        const juce::ScopedLock lock(presetLock);
         return index >= 0 && index < static_cast<int>(factoryPresets.size());
     }
 
     bool Presets::isUserPreset(int index) const
     {
+        const juce::ScopedLock lock(presetLock);
         const int userIndex = index - static_cast<int>(factoryPresets.size());
         return userIndex >= 0 && userIndex < static_cast<int>(userPresets.size());
     }
@@ -387,11 +438,17 @@ namespace CrushJoints
 
     int Presets::saveUserPreset(Preset preset)
     {
+        const juce::ScopedLock lock(presetLock);
+
         preset.name = preset.name.trim().substring(0, 64);
         preset.category = PresetCategory::user;
 
         if (preset.name.isEmpty())
             return -1;
+
+        for (const auto& factory : factoryPresets)
+            if (factory.name.equalsIgnoreCase(preset.name))
+                return -1;
 
         auto updated = userPresets;
         int userIndex = -1;
@@ -422,6 +479,7 @@ namespace CrushJoints
 
     bool Presets::deleteUserPreset(int index)
     {
+        const juce::ScopedLock lock(presetLock);
         const int userIndex = index - static_cast<int>(factoryPresets.size());
 
         if (userIndex < 0 || userIndex >= static_cast<int>(userPresets.size()))
@@ -439,6 +497,7 @@ namespace CrushJoints
 
     bool Presets::renameUserPreset(int index, const juce::String& newName)
     {
+        const juce::ScopedLock lock(presetLock);
         const int userIndex = index - static_cast<int>(factoryPresets.size());
 
         if (userIndex < 0 || userIndex >= static_cast<int>(userPresets.size()))
@@ -448,6 +507,10 @@ namespace CrushJoints
 
         if (trimmed.isEmpty())
             return false;
+
+        for (const auto& factory : factoryPresets)
+            if (factory.name.equalsIgnoreCase(trimmed))
+                return false;
 
         for (int i = 0; i < static_cast<int>(userPresets.size()); ++i)
             if (i != userIndex && userPresets[static_cast<size_t>(i)].name.equalsIgnoreCase(trimmed))
@@ -470,9 +533,22 @@ namespace CrushJoints
         if (! userPresetFile.existsAsFile())
             return;
 
-        auto xml = juce::XmlDocument::parse(userPresetFile);
+        if (userPresetFile.getSize() > kMaxPresetFileBytes)
+            return;
+
+        const auto text = userPresetFile.loadFileAsString();
+
+        // JUCE's XML parser expands external DTD entities by reading local
+        // files. A preset file never needs a DTD, so reject one outright.
+        if (text.containsIgnoreCase("<!DOCTYPE") || text.containsIgnoreCase("<!ENTITY"))
+            return;
+
+        auto xml = juce::XmlDocument::parse(text);
 
         if (xml == nullptr || ! xml->hasTagName("CRUSHJOINTS_PRESETS"))
+            return;
+
+        if (xml->getIntAttribute("version", 1) > 1)
             return;
 
         for (auto* element = xml->getFirstChildElement();
@@ -488,17 +564,39 @@ namespace CrushJoints
             if (preset.name.isEmpty())
                 continue;
 
-            preset.tube = juce::jlimit(0.0f, 1.0f, static_cast<float>(element->getDoubleAttribute("tube", 0.0)));
-            preset.mech = juce::jlimit(0.0f, 1.0f, static_cast<float>(element->getDoubleAttribute("mech", 0.0)));
+            bool factoryName = false;
+
+            for (const auto& factory : factoryPresets)
+            {
+                if (factory.name.equalsIgnoreCase(preset.name))
+                {
+                    factoryName = true;
+                    break;
+                }
+            }
+
+            if (factoryName)
+                continue;
+
+            preset.tube = juce::jlimit(0.0f, 1.0f,
+                                       finiteAttribute(*element, "tube", 0.0f));
+            preset.mech = juce::jlimit(0.0f, 1.0f,
+                                       finiteAttribute(*element, "mech", 0.0f));
             preset.tubeOn = element->getBoolAttribute("tubeOn", true);
-            preset.cutoff = juce::jlimit(CutoffCurve::kMinHz, CutoffCurve::kMaxHz, static_cast<float>(element->getDoubleAttribute("cutoff", CutoffCurve::kMaxHz)));
-            preset.res = juce::jlimit(0.0f, 1.0f, static_cast<float>(element->getDoubleAttribute("res", 0.0)));
+            preset.cutoff = juce::jlimit(CutoffCurve::kMinHz, CutoffCurve::kMaxHz,
+                                         finiteAttribute(*element, "cutoff",
+                                                         CutoffCurve::kMaxHz));
+            preset.res = juce::jlimit(0.0f, 1.0f,
+                                      finiteAttribute(*element, "res", 0.0f));
             preset.lpfOn = element->getBoolAttribute("lpfOn", false);
-            preset.amount = juce::jlimit(0.0f, 1.0f, static_cast<float>(element->getDoubleAttribute("amount", 0.0)));
+            preset.amount = juce::jlimit(0.0f, 1.0f,
+                                         finiteAttribute(*element, "amount", 0.0f));
             preset.phat = element->getBoolAttribute("phat", false);
             preset.compOn = element->getBoolAttribute("compOn", true);
-            preset.volume = juce::jlimit(-24.0f, 12.0f, static_cast<float>(element->getDoubleAttribute("volume", 0.0)));
-            preset.mix = juce::jlimit(0.0f, 1.0f, static_cast<float>(element->getDoubleAttribute("mix", 1.0)));
+            preset.volume = juce::jlimit(-24.0f, 12.0f,
+                                         finiteAttribute(*element, "volume", 0.0f));
+            preset.mix = juce::jlimit(0.0f, 1.0f,
+                                      finiteAttribute(*element, "mix", 1.0f));
             preset.masterOn = element->getBoolAttribute("masterOn", true);
             preset.category = PresetCategory::user;
 
@@ -547,6 +645,52 @@ namespace CrushJoints
         if (! parent.exists() && ! parent.createDirectory().wasOk())
             return false;
 
-        return root.writeTo(userPresetFile);
+        juce::MemoryOutputStream memory;
+        root.writeTo(memory);
+
+        const auto size = memory.getDataSize();
+
+        if (size == 0)
+            return false;
+
+        const auto temporary = userPresetFile.getSiblingFile(userPresetFile.getFileName() + ".tmp");
+        temporary.deleteFile();
+
+        {
+            juce::FileOutputStream out(temporary);
+
+            if (! out.openedOk())
+                return false;
+
+            if (! out.write(memory.getData(), size)
+                || out.getStatus().failed())
+            {
+                temporary.deleteFile();
+                return false;
+            }
+
+            out.flush();
+
+            if (out.getStatus().failed())
+            {
+                temporary.deleteFile();
+                return false;
+            }
+        }
+
+        if (temporary.getSize() != static_cast<juce::int64>(size))
+        {
+            temporary.deleteFile();
+            return false;
+        }
+
+        const bool replaced = userPresetFile.existsAsFile()
+                                  ? temporary.replaceFileIn(userPresetFile)
+                                  : temporary.moveFileTo(userPresetFile);
+
+        if (! replaced)
+            temporary.deleteFile();
+
+        return replaced;
     }
 }
