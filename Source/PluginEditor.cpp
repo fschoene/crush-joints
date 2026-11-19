@@ -378,6 +378,123 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
         addToContent(*button);
     }
 
+    // ---- Keyboard focus and accessibility -----------------------------------
+    setTitle("CrushJoints");
+    setDescription("CamelCrusher-inspired distortion and compressor");
+    contentComponent.setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
+
+    auto configureAccessibility = [](juce::Component& component,
+                                     const juce::String& title,
+                                     const juce::String& description,
+                                     const juce::String& help = {})
+    {
+        component.setWantsKeyboardFocus(true);
+        component.setTitle(title);
+        component.setDescription(description);
+
+        if (help.isNotEmpty())
+            component.setHelpText(help);
+    };
+
+    gainGroup.setTitle("Gain");
+    gainGroup.setDescription("Global input gain and gain matching");
+    distortionGroup.setTitle("Distortion");
+    distortionGroup.setDescription("Tube and Mech distortion");
+    filterGroup.setTitle("Filter");
+    filterGroup.setDescription("Resonant low-pass filter");
+    compressorGroup.setTitle("Compressor");
+    compressorGroup.setDescription("Compressor, Phat and Boom");
+    masterGroup.setTitle("Master");
+    masterGroup.setDescription("Output mix, volume and clipping");
+    metersGroup.setTitle("Levels");
+    metersGroup.setDescription("Input and output peak meters");
+    valueReadout.setTitle("Value readout");
+    valueReadout.setDescription("Current preset or adjusted parameter value");
+
+    configureAccessibility(abButtonA, "A/B slot A", "Select A/B snapshot A");
+    configureAccessibility(abButtonB, "A/B slot B", "Select A/B snapshot B");
+    configureAccessibility(copyABButton, "Copy A/B slot", "Copy the active A/B snapshot to the other slot");
+    configureAccessibility(presetBox, "Preset", "Select a factory or user preset");
+    configureAccessibility(savePresetButton, "Save preset", "Save the current settings as a user preset");
+    configureAccessibility(deletePresetButton, "Delete preset", "Delete the selected user preset");
+    configureAccessibility(randomizeButton, "Randomize", "Randomise all unlocked continuous parameters");
+    configureAccessibility(chainStrip, "Effect chain order",
+                           "Order of Mech, Filter, Tube and Compressor; Master is fixed last",
+                           "Left and right select a stage, up and down move it. Double-click resets the original order.");
+
+    configureAccessibility(inputTrimSlider, "Input gain", "Global input gain in decibels",
+                           "Use the arrow keys to adjust; double-click to reset.");
+    configureAccessibility(gainMatchButton, "Gain Match", "Match the output level to the input level",
+                           "When on, the Master Volume is disabled.");
+
+    configureAccessibility(tubeSlider, "Tube", "Tube drive amount",
+                           "Use the arrow keys to adjust; double-click to reset.");
+    configureAccessibility(mechSlider, "Mech", "Mech drive amount",
+                           "Use the arrow keys to adjust; double-click to reset.");
+    configureAccessibility(cutoffSlider, "Cutoff", "Low-pass filter cutoff in hertz",
+                           "Use the arrow keys to adjust; double-click to reset.");
+    configureAccessibility(resSlider, "Resonance", "Filter resonance",
+                           "Use the arrow keys to adjust; double-click to reset.");
+    configureAccessibility(amountSlider, "Amount", "Compressor amount",
+                           "Use the arrow keys to adjust; double-click to reset.");
+    configureAccessibility(volumeSlider, "Volume", "Output volume in decibels",
+                           "Use the arrow keys to adjust; double-click to reset.");
+    configureAccessibility(mixSlider, "Mix", "Dry/wet mix",
+                           "Use the arrow keys to adjust; double-click to reset.");
+
+    configureAccessibility(tubeOnButton, "Distortion on/off", "Enable or bypass the distortion stage");
+    configureAccessibility(lpfOnButton, "Filter on/off", "Enable or bypass the filter");
+    configureAccessibility(phatButton, "Phat mode", "Enable or disable Phat mode");
+    configureAccessibility(boomButton, "Boom mode", "Enable or disable the Boom compressor stage");
+    configureAccessibility(compOnButton, "Compressor on/off", "Enable or bypass the compressor");
+    configureAccessibility(masterOnButton, "Master on/off", "Bypass the entire plugin");
+
+    const std::pair<CrushJoints::LockButton*, juce::String> lockNames[] = {
+        { &tubeLock, "Tube" }, { &mechLock, "Mech" }, { &cutoffLock, "Cutoff" },
+        { &resLock, "Resonance" }, { &amountLock, "Amount" },
+        { &volumeLock, "Volume" }, { &mixLock, "Mix" },
+    };
+
+    for (const auto& entry : lockNames)
+        configureAccessibility(*entry.first, "Lock " + entry.second,
+                               "Exclude " + entry.second + " from Randomize");
+
+    int focusOrder = 1;
+
+    for (auto* component : { static_cast<juce::Component*>(&abButtonA),
+                             static_cast<juce::Component*>(&abButtonB),
+                             static_cast<juce::Component*>(&copyABButton),
+                             static_cast<juce::Component*>(&presetBox),
+                             static_cast<juce::Component*>(&savePresetButton),
+                             static_cast<juce::Component*>(&deletePresetButton),
+                             static_cast<juce::Component*>(&randomizeButton),
+                             static_cast<juce::Component*>(&chainStrip),
+                             static_cast<juce::Component*>(&inputTrimSlider),
+                             static_cast<juce::Component*>(&gainMatchButton),
+                             static_cast<juce::Component*>(&tubeSlider),
+                             static_cast<juce::Component*>(&mechSlider),
+                             static_cast<juce::Component*>(&tubeOnButton),
+                             static_cast<juce::Component*>(&tubeLock),
+                             static_cast<juce::Component*>(&mechLock),
+                             static_cast<juce::Component*>(&cutoffSlider),
+                             static_cast<juce::Component*>(&resSlider),
+                             static_cast<juce::Component*>(&lpfOnButton),
+                             static_cast<juce::Component*>(&cutoffLock),
+                             static_cast<juce::Component*>(&resLock),
+                             static_cast<juce::Component*>(&amountSlider),
+                             static_cast<juce::Component*>(&phatButton),
+                             static_cast<juce::Component*>(&boomButton),
+                             static_cast<juce::Component*>(&compOnButton),
+                             static_cast<juce::Component*>(&amountLock),
+                             static_cast<juce::Component*>(&volumeSlider),
+                             static_cast<juce::Component*>(&mixSlider),
+                             static_cast<juce::Component*>(&masterOnButton),
+                             static_cast<juce::Component*>(&volumeLock),
+                             static_cast<juce::Component*>(&mixLock),
+                             static_cast<juce::Component*>(&inputMeter),
+                             static_cast<juce::Component*>(&outputMeter) })
+        component->setExplicitFocusOrder(focusOrder++);
+
     processorRef.addChangeListener(this);
     updateFromProcessor();
     updateModuleVisuals();

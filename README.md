@@ -32,6 +32,7 @@ Beyond that, CrushJoints also has:
 - Reorderable effect chain (Mech, Filter, Tube, Compressor; Master fixed last)
 - Input and output peak meters with clip indicators
 - Right-click knob menu with Linear/Circular drag and MIDI Learn
+- Keyboard navigation with focus rings and accessibility labels
 - Native mono/stereo bus support for mono tracks
 
 ## Install

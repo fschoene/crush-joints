@@ -27,13 +27,20 @@ namespace CrushJoints
         void mouseDrag(const juce::MouseEvent&) override;
         void mouseUp(const juce::MouseEvent&) override;
         void mouseDoubleClick(const juce::MouseEvent&) override;
+        bool keyPressed(const juce::KeyPress&) override;
+        void focusGained(juce::Component::FocusChangeType) override;
+        void focusLost(juce::Component::FocusChangeType) override;
+        std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
     private:
         juce::Rectangle<int> chipBounds(int index) const;
         int chipAt(juce::Point<int> position) const;
+        void moveSelected(int delta);
+        void updateAccessibilityDescription();
 
         ChainOrder order = kDefaultChainOrder;
         int dragIndex = -1;
         int dropIndex = -1;
+        int selectedIndex = 0;
     };
 }

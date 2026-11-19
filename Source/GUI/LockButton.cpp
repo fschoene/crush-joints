@@ -47,5 +47,11 @@ namespace CrushJoints
         g.fillEllipse(body.getCentreX() - keyholeSize * 0.5f,
                       body.getCentreY() - keyholeSize * 0.5f,
                       keyholeSize, keyholeSize);
+
+        if (hasKeyboardFocus(true))
+        {
+            g.setColour(CrushJointsLookAndFeel::accentBright);
+            g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.0f), 3.0f, 2.0f);
+        }
     }
 }

@@ -164,9 +164,7 @@ Starts after the v1 release work. Initial scope:
 - [x] Input and output peak meters with latched clipping indicators, fed by
       the processor.
 - [x] Right-click knob menu with Linear/Circular drag and MIDI Learn.
-- [ ] Keyboard navigation and accessibility labels.
-- [ ] Pixel-exact CamelCrusher styling (the current theme is inspired, not a
-      reproduction).
+- [x] Keyboard navigation and accessibility labels.
 - [ ] Optional "intelligent" Randomize constraints to avoid extreme settings.
 - [x] Gain staging: a global input gain and an optional automatic gain match
       (see below).
@@ -174,6 +172,7 @@ Starts after the v1 release work. Initial scope:
       with Master fixed last (see below).
 - [x] Expose the **Boom** compressor mode (see below): parameter, editor
       control, state and preset support, and a decision on its final name.
+- [ ] overhauled styling
 
 ### Boom mode (compressor option)
 
@@ -240,9 +239,10 @@ Implemented with a **CHAIN strip** above the modules:
 ### V2 notes
 
 - Additional features only enter V2 by promoting an item from the backlog.
-- MIDI mappings, the knob drag mode and (once implemented) the chain order and
-  gain-staging settings belong in the plugin state.
-- Accessibility still needs labels and a keyboard focus order.
+- MIDI mappings, the knob drag mode, chain order and gain-staging settings
+  belong in the plugin state.
+- Keyboard focus order, focus rings and accessibility labels are implemented;
+  screen-reader testing remains manual.
 
 ## Guiding principles
 

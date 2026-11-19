@@ -7,6 +7,27 @@ namespace CrushJoints
     {
         setTooltip("Drag a stage to reorder it. Master is always last. "
                    "Double-click to restore the original order.");
+        setWantsKeyboardFocus(true);
+        setTitle("Effect chain order");
+        setHelpText("Left and right select a stage, up and down move it. "
+                    "Double-click restores the original order.");
+        updateAccessibilityDescription();
+    }
+
+    void ChainStrip::updateAccessibilityDescription()
+    {
+        juce::String description = "Order: ";
+
+        for (int i = 0; i < kNumStages; ++i)
+        {
+            if (i > 0)
+                description << ", ";
+
+            description << stageDisplayName(order[static_cast<size_t>(i)]);
+        }
+
+        description << ", then MASTER (fixed).";
+        setDescription(description);
     }
 
     void ChainStrip::setOrder(const ChainOrder& newOrder)
@@ -15,6 +36,7 @@ namespace CrushJoints
             return;
 
         order = newOrder;
+        updateAccessibilityDescription();
         repaint();
     }
 
@@ -68,6 +90,12 @@ namespace CrushJoints
                                      : CrushJointsLookAndFeel::outline);
             g.drawRoundedRectangle(chip, 3.0f, isDropTarget ? 2.0f : 1.0f);
 
+            if (hasKeyboardFocus(true) && i == selectedIndex)
+            {
+                g.setColour(CrushJointsLookAndFeel::accentBright);
+                g.drawRoundedRectangle(chip.reduced(1.0f), 3.0f, 2.0f);
+            }
+
             g.setColour(isMaster ? CrushJointsLookAndFeel::dimText
                                  : CrushJointsLookAndFeel::text);
             g.setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
@@ -83,6 +111,8 @@ namespace CrushJoints
 
         if (dragIndex == 4)
             dragIndex = -1;
+        else if (dragIndex >= 0)
+            selectedIndex = dragIndex;
 
         repaint();
     }
@@ -143,11 +173,96 @@ namespace CrushJoints
         if (order != kDefaultChainOrder)
         {
             order = kDefaultChainOrder;
+            selectedIndex = 0;
+            updateAccessibilityDescription();
 
             if (onOrderChanged != nullptr)
                 onOrderChanged(order);
 
             repaint();
         }
+    }
+
+    void ChainStrip::moveSelected(int delta)
+    {
+        const int target = juce::jlimit(0, kNumStages - 1, selectedIndex + delta);
+
+        if (target == selectedIndex)
+            return;
+
+        ChainOrder reordered = order;
+        const auto moved = reordered[static_cast<size_t>(selectedIndex)];
+
+        if (target < selectedIndex)
+        {
+            for (int i = selectedIndex; i > target; --i)
+                reordered[static_cast<size_t>(i)] = reordered[static_cast<size_t>(i - 1)];
+        }
+        else
+        {
+            for (int i = selectedIndex; i < target; ++i)
+                reordered[static_cast<size_t>(i)] = reordered[static_cast<size_t>(i + 1)];
+        }
+
+        reordered[static_cast<size_t>(target)] = moved;
+        selectedIndex = target;
+
+        if (isValidChainOrder(reordered))
+        {
+            order = reordered;
+            updateAccessibilityDescription();
+
+            if (onOrderChanged != nullptr)
+                onOrderChanged(order);
+        }
+
+        repaint();
+    }
+
+    bool ChainStrip::keyPressed(const juce::KeyPress& key)
+    {
+        if (key == juce::KeyPress::leftKey)
+        {
+            selectedIndex = juce::jmax(0, selectedIndex - 1);
+            repaint();
+            return true;
+        }
+
+        if (key == juce::KeyPress::rightKey)
+        {
+            selectedIndex = juce::jmin(kNumStages - 1, selectedIndex + 1);
+            repaint();
+            return true;
+        }
+
+        if (key == juce::KeyPress::upKey)
+        {
+            moveSelected(-1);
+            return true;
+        }
+
+        if (key == juce::KeyPress::downKey)
+        {
+            moveSelected(1);
+            return true;
+        }
+
+        return false;
+    }
+
+    void ChainStrip::focusGained(juce::Component::FocusChangeType)
+    {
+        repaint();
+    }
+
+    void ChainStrip::focusLost(juce::Component::FocusChangeType)
+    {
+        repaint();
+    }
+
+    std::unique_ptr<juce::AccessibilityHandler> ChainStrip::createAccessibilityHandler()
+    {
+        return std::make_unique<juce::AccessibilityHandler>(
+            *this, juce::AccessibilityRole::group);
     }
 }

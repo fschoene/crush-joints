@@ -284,6 +284,10 @@ Native JUCE component with an 860×440 design resolution:
   knob is dragged.
 - Right-clicking a knob opens Linear/Circular drag mode, MIDI Learn, clear
   mapping for that knob and clear-all mappings.
+- Every interactive control is in an explicit tab order, gets a visible focus
+  ring, and has an accessibility title/description. The custom level meters
+  expose a progress-bar value and the chain strip exposes its order and can be
+  reordered with the keyboard (left/right select, up/down move).
 - A GAIN module before Distortion holds Input and the Gain Match switch;
   the current correction is shown under the switch.
 - A LEVELS panel to the right of the Master module shows vertical input and

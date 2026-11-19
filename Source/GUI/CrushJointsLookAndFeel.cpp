@@ -11,6 +11,15 @@ namespace CrushJoints
     const juce::Colour CrushJointsLookAndFeel::text         { 0xffe8eef7 };
     const juce::Colour CrushJointsLookAndFeel::dimText      { 0xff8fa6c3 };
 
+    namespace
+    {
+        void drawKeyboardFocusRing(juce::Graphics& g, juce::Rectangle<float> bounds)
+        {
+            g.setColour(CrushJointsLookAndFeel::accentBright);
+            g.drawRoundedRectangle(bounds.reduced(1.0f), 4.0f, 2.0f);
+        }
+    }
+
     CrushJointsLookAndFeel::CrushJointsLookAndFeel()
     {
         setColour(juce::Slider::rotarySliderFillColourId, accent);
@@ -121,6 +130,9 @@ namespace CrushJoints
         pointer.applyTransform(juce::AffineTransform::rotation(angle).translated(centre));
         g.setColour(slider.isEnabled() ? accent : dimText);
         g.fillPath(pointer);
+
+        if (slider.hasKeyboardFocus(true))
+            drawKeyboardFocusRing(g, juce::Rectangle<int>(x, y, width, height).toFloat());
     }
 
     void CrushJointsLookAndFeel::drawButtonBackground(juce::Graphics& g,
@@ -144,6 +156,9 @@ namespace CrushJoints
 
         g.setColour(isOn ? accentBright : outline);
         g.drawRoundedRectangle(bounds, 4.0f, 1.0f);
+
+        if (button.hasKeyboardFocus(true))
+            drawKeyboardFocusRing(g, bounds);
     }
 
     void CrushJointsLookAndFeel::drawToggleButton(juce::Graphics& g,
@@ -167,6 +182,9 @@ namespace CrushJoints
         g.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
         g.drawText(button.getButtonText(), bounds.reduced(6, 0),
                    juce::Justification::centredLeft, true);
+
+        if (button.hasKeyboardFocus(true))
+            drawKeyboardFocusRing(g, button.getLocalBounds().toFloat());
     }
 
     void CrushJointsLookAndFeel::drawComboBox(juce::Graphics& g,
@@ -191,6 +209,9 @@ namespace CrushJoints
                          arrow.getCentreX(), arrow.getCentreY() + 4.0f);
         g.setColour(box.isEnabled() ? accent : dimText);
         g.fillPath(path);
+
+        if (box.hasKeyboardFocus(true))
+            drawKeyboardFocusRing(g, bounds);
     }
 
     void CrushJointsLookAndFeel::drawGroupComponentOutline(juce::Graphics& g,

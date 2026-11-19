@@ -14,6 +14,10 @@ namespace CrushJoints
     LevelMeter::LevelMeter()
     {
         setTooltip("Peak level. Click the red clip light to reset it.");
+        setWantsKeyboardFocus(true);
+        setTitle("Level meter");
+        setDescription("Peak level meter");
+        setHelpText("Click or press Space to clear the clip indicator.");
     }
 
     void LevelMeter::setLabel(const juce::String& newLabel)
@@ -21,8 +25,37 @@ namespace CrushJoints
         if (label != newLabel)
         {
             label = newLabel;
+            setTitle(label + " level");
+            setDescription("Peak level of the " + label.toLowerCase() + " signal");
             repaint();
         }
+    }
+
+    juce::String LevelMeter::getLevelText() const
+    {
+        const float decibels = juce::Decibels::gainToDecibels(level, kMinDecibels);
+        const float shownDb = decibels > -0.05f ? 0.0f : decibels;
+
+        return juce::String(shownDb, 1) + " dB" + (clipped ? ", clipped" : "");
+    }
+
+    double LevelMeter::getNormalisedLevel() const
+    {
+        const float decibels = juce::Decibels::gainToDecibels(level, kMinDecibels);
+        return juce::jlimit(0.0f, 1.0f, (decibels - kMinDecibels) / -kMinDecibels);
+    }
+
+    bool LevelMeter::keyPressed(const juce::KeyPress& key)
+    {
+        if (key == juce::KeyPress::spaceKey || key == juce::KeyPress::returnKey)
+        {
+            if (onClipReset != nullptr)
+                onClipReset();
+
+            return true;
+        }
+
+        return false;
     }
 
     void LevelMeter::setOrientation(Orientation newOrientation)
@@ -57,6 +90,38 @@ namespace CrushJoints
     void LevelMeter::setClipResetCallback(std::function<void()> callback)
     {
         onClipReset = std::move(callback);
+    }
+
+    namespace
+    {
+        class LevelMeterValue final : public juce::AccessibilityValueInterface
+        {
+        public:
+            explicit LevelMeterValue(LevelMeter& meterToUse) : meter(meterToUse) {}
+
+            bool isReadOnly() const override { return true; }
+            double getCurrentValue() const override { return meter.getNormalisedLevel(); }
+            juce::String getCurrentValueAsString() const override { return meter.getLevelText(); }
+            void setValue(double) override {}
+            void setValueAsString(const juce::String&) override {}
+
+            AccessibleValueRange getRange() const override
+            {
+                return { { 0.0, 1.0 }, 0.01 };
+            }
+
+        private:
+            LevelMeter& meter;
+        };
+    }
+
+    std::unique_ptr<juce::AccessibilityHandler> LevelMeter::createAccessibilityHandler()
+    {
+        return std::make_unique<juce::AccessibilityHandler>(
+            *this,
+            juce::AccessibilityRole::progressBar,
+            juce::AccessibilityActions(),
+            juce::AccessibilityHandler::Interfaces { std::make_unique<LevelMeterValue>(*this) });
     }
 
     void LevelMeter::mouseDown(const juce::MouseEvent&)
@@ -156,6 +221,12 @@ namespace CrushJoints
 
             g.setColour(clipped ? kClipColour : CrushJointsLookAndFeel::outline);
             g.fillEllipse(clipArea.reduced(2).toFloat());
+        }
+
+        if (hasKeyboardFocus(true))
+        {
+            g.setColour(CrushJointsLookAndFeel::accentBright);
+            g.drawRoundedRectangle(bounds.toFloat().reduced(1.0f), 3.0f, 2.0f);
         }
     }
 }

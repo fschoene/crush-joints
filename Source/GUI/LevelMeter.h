@@ -27,6 +27,12 @@ namespace CrushJoints
 
         void paint(juce::Graphics&) override;
         void mouseDown(const juce::MouseEvent&) override;
+        bool keyPressed(const juce::KeyPress&) override;
+        std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
+        float getLevel() const noexcept { return level; }
+        juce::String getLevelText() const;
+        double getNormalisedLevel() const;
 
     private:
         juce::String label { "IN" };
