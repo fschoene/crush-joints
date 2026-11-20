@@ -159,7 +159,7 @@ namespace CrushJoints
 
     void Master::setVolume(float volumeDb)
     {
-        volume = juce::jlimit(-24.0f, 12.0f, volumeDb);
+        volume = juce::jlimit(-60.0f, 12.0f, volumeDb);
         volumeKnob = knobFromDecibels(volume);
         volumeGain = gainFromKnob(volumeKnob);
     }

@@ -34,16 +34,16 @@ namespace CrushJoints
 
         // Boom stage: the former Phat design, now behind the compressor.
         constexpr float kBoomShelfFrequency = 120.0f;
-        constexpr float kBoomShelfGain = 2.5f; // linear -> about +8 dB
-        constexpr float kBoomThresholdDb = -18.0f;
-        constexpr float kBoomRatio = 6.0f;
+        constexpr float kBoomShelfGain = 4.0f; // linear -> about +12 dB
+        constexpr float kBoomThresholdDb = -24.0f;
+        constexpr float kBoomRatio = 3.0f;
         constexpr float kBoomKneeWidthDb = 6.0f;
-        constexpr float kBoomAttackMs = 5.0f;
-        constexpr float kBoomReleaseMs = 100.0f;
-        constexpr float kBoomMixMin = 0.3f;
-        constexpr float kBoomMixMax = 0.5f;
+        constexpr float kBoomAttackMs = 10.0f;
+        constexpr float kBoomReleaseMs = 120.0f;
+        constexpr float kBoomMixMin = 0.5f;
+        constexpr float kBoomMixMax = 0.8f;
         constexpr float kBoomSmoothingSeconds = 0.02f;
-        constexpr float kBoomMaxMakeupDb = 12.0f;
+        constexpr float kBoomMaxMakeupDb = 18.0f;
         constexpr float kBoomMakeupReferenceDb = -6.0f;
 
         float coefficientFor(float amount) noexcept

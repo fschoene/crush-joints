@@ -119,7 +119,7 @@ The original hard-clips at ±0.9999 after volume and mix when Master is on;
 Master off is unclipped. Volume has no positive gain (gain = knob^2.737). Mix is
 arguably the most important control; 30–60 % often sounds better than fully wet.
 Volume and Mix ramp linearly over 10 ms in the knob value. CrushJoints keeps a
-wider −24…+12 dB volume range as a deliberate deviation; see
+wider −60…+12 dB volume range as a deliberate deviation; see
 [STATUS.md](STATUS.md).
 
 ## 5. Original UI and preset banks

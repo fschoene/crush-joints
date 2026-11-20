@@ -96,7 +96,7 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
                 
                 // Master parameters
                 std::make_unique<juce::AudioParameterFloat>(
-                    juce::ParameterID { "volume", kLegacyParameterHint }, "Volume", -24.0f, 12.0f, 0.0f),
+                    juce::ParameterID { "volume", kLegacyParameterHint }, "Volume", -60.0f, 12.0f, 0.0f),
                 std::make_unique<juce::AudioParameterFloat>(
                     juce::ParameterID { "mix", kLegacyParameterHint }, "Mix", 0.0f, 1.0f, 1.0f),
                 std::unique_ptr<juce::AudioParameterChoice>(
@@ -285,9 +285,8 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         return;
     }
 
-    // Input gain is global: both the wet chain and the dry side of Mix see it.
-    buffer.applyGain(juce::Decibels::decibelsToGain(inputTrimParam->get()));
-
+    // Measure the raw input before Input gain so Gain Match can hold the
+    // output at the original input level while Input drives the effects.
     float inputBlockPeak = 0.0f;
     double inputSumSquares = 0.0;
 
@@ -304,6 +303,9 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                                ? static_cast<float>(std::sqrt(
                                      inputSumSquares / (buffer.getNumChannels() * numSamples)))
                                : 0.0f;
+
+    // Input gain is global: both the wet chain and the dry side of Mix see it.
+    buffer.applyGain(juce::Decibels::decibelsToGain(inputTrimParam->get()));
 
     // Push the current parameter values into the DSP modules.
     distortion.setTubeAmount(tubeParam->get());
@@ -385,20 +387,29 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                                          mixedSumSquares / (buffer.getNumChannels() * numSamples)))
                                    : 0.0f;
 
-        float target = 1.0f;
+        const float blockSeconds = numSamples > 0 && meterSampleRate > 0.0
+                                       ? static_cast<float>(numSamples / meterSampleRate)
+                                       : 0.0f;
 
-        if (gainMatch && inputRms > 1.0e-5f && mixedRms > 1.0e-6f)
-            target = juce::jlimit(0.063f, 15.849f, inputRms / mixedRms);
+        if (! gainMatch)
+        {
+            // Release smoothly to unity when the switch is turned off.
+            const float release = 1.0f - std::exp(-blockSeconds / 0.30f);
+            gainMatchCurrent += (1.0f - gainMatchCurrent) * release;
 
-        const float smoothing = numSamples > 0
-                                    ? 1.0f - std::exp(-static_cast<float>(numSamples)
-                                                      / (0.30f * static_cast<float>(meterSampleRate)))
-                                    : 1.0f;
+            if (std::abs(gainMatchCurrent - 1.0f) < 1.0e-5f)
+                gainMatchCurrent = 1.0f;
+        }
+        else if (inputRms > 1.0e-5f && mixedRms > 1.0e-6f)
+        {
+            const float target = juce::jlimit(0.001f, 1000.0f, inputRms / mixedRms);
 
-        gainMatchCurrent += (target - gainMatchCurrent) * smoothing;
-
-        if (std::abs(gainMatchCurrent - 1.0f) < 1.0e-5f)
-            gainMatchCurrent = 1.0f;
+            // Reduce quickly to catch transients, release slowly to avoid
+            // pumping. Hold the last gain while the input is silent.
+            const float time = target < gainMatchCurrent ? 0.020f : 0.30f;
+            const float smoothing = 1.0f - std::exp(-blockSeconds / time);
+            gainMatchCurrent += (target - gainMatchCurrent) * smoothing;
+        }
 
         buffer.applyGain(gainMatchCurrent);
 

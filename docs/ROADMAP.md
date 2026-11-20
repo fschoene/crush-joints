@@ -113,11 +113,11 @@ Source of truth: [MEASUREMENTS.md](MEASUREMENTS.md), produced with
 - [x] Output clip: hard clip at ±0.9999.
 - [x] Cutoff: 80 Hz–16 kHz with the measured curve (`CutoffCurve`); legacy
       preset conversion fixed.
-- [x] Volume: the positive range (−24…+12 dB) is kept as a deliberate
+- [x] Volume: the positive range (−60…+12 dB) is kept as a deliberate
       deviation; the 20 factory presets use the measured `knob^2.737` law.
 - [x] Filter: linear 2-pole biquad with `Q = 1 + 6·Res`, 10 ms parameter ramps.
 - [x] Compressor and Phat: the measured model replaces the earlier design; the
-      old Phat design is kept as a hidden "Boom" stage.
+      old Phat design is kept as an optional "Boom" stage.
 - [x] Signal chain order Mech → Filter → Tube → Compressor → Master, with a
       processor test.
 - [x] Mix/Volume 10 ms smoothing, linear in the knob value.
@@ -177,19 +177,20 @@ Starts after the v1 release work. Initial scope:
 ### Boom mode (compressor option)
 
 The earlier CrushJoints Phat design (itself inspired by CrushClone's parallel
-compression) is a 120 Hz +8 dB low shelf feeding a heavy parallel compressor
-that is blended in more strongly as Amount rises. It is not part of the original
+compression) is a 120 Hz +12 dB low shelf feeding a parallel compressor that
+is blended in more strongly as Amount rises. It is not part of the original
 CamelCrusher: measurements show that the real Phat mode only changes the
 detector and release timing ([MEASUREMENTS.md](MEASUREMENTS.md) §6). The design
-is kept as a hidden stage of `Compressor` called **Boom** (working name; "Cloud"
+is kept as a stage of `Compressor` called **Boom** (working name; "Cloud"
 was the other candidate):
 
 - Exposed as the `boom` Off/On parameter, with a **BOOM** switch in the
   Compressor module, state/preset support and a user-preset XML attribute.
   `Compressor::setBoomMode(bool)` does the DSP switching.
 - It runs behind the main compressor: the compressed signal is low-shelf
-  boosted (120 Hz, +8 dB), squashed by a fixed heavy compressor (−18 dB, 6:1,
-  5 ms / 100 ms) and crossfaded back in (30 % to 50 % with Amount, 20 ms fade).
+  boosted (120 Hz, +12 dB), squashed by a fixed compressor (−24 dB, 3:1,
+  10 ms / 120 ms) and crossfaded back in (50 % to 80 % with Amount, 20 ms
+  fade).
   Feeding it from the compressor output is deliberate: the measured compressor
   can add up to +40 dB, so a leg fed from the input would sit far below the main
   path and never be heard.
@@ -208,11 +209,13 @@ Implemented as two independent controls:
    the preset. It affects both the wet chain and the dry side of Mix, so it is
    useful for pushing Mech/Tube and the compressor while acting as an overall
    input gain.
-2. **Gain Match**: measures the input after gain and the mixed dry/wet signal
-   before Master, then applies a slow (300 ms), stereo-linked correction to both
-   branches, capped at ±24 dB. Master Volume is ignored while Gain Match is on
-   (the knob is disabled); Mix and the ±0.9999 clip still act as usual. The
-   correction is displayed under the MATCH switch.
+2. **Gain Match**: measures the **raw input before gain** and the mixed dry/wet
+   signal before Master, then applies a stereo-linked correction to both
+   branches, capped at ±60 dB. It reduces quickly (20 ms) to catch transients,
+   releases slowly (300 ms), and holds its last value through silence. Master
+   Volume is ignored while Gain Match is on (the knob is disabled); Mix and the
+   ±0.9999 clip still act as usual. The correction is displayed under the MATCH
+   switch.
 
 The computed gain is not a parameter and is not stored in presets; only Input
 and the Gain Match switch are. The detector is RMS for now; a K-weighted
@@ -254,7 +257,7 @@ Implemented with a **CHAIN strip** above the modules:
 3. **Keep the plugin shippable at every step.** Do not break the working
    VST3/AU/Standalone build while adding features.
 4. **Document deviations.** If the clone intentionally differs from the original
-   (for example the −24…+12 dB master range), record it in
+   (for example the −60…+12 dB master range), record it in
    [STATUS.md](STATUS.md) and in the code.
 
 ## Idea backlog

@@ -516,27 +516,39 @@ namespace
         check(boostedRms > baseRms * 3.5f, "input gain boosts the signal");
 
         setValue(processor, "gain_match", 1.0f);
-        renderProcessor(processor, input); // let the 300 ms detector settle
+        renderProcessor(processor, input); // let the detector settle
         const auto matchedRms = rmsOfBuffer(renderProcessor(processor, input));
-        checkClose(matchedRms, boostedRms, boostedRms * 0.10f,
-                   "gain match holds the trimmed input level");
+        checkClose(matchedRms, baseRms, baseRms * 0.10f,
+                   "gain match holds the raw input level");
 
-        // Mix 0 % is the trimmed dry signal now, not an untouched bypass.
+        // Silence must not reset the correction and cause a level spike when
+        // audio returns.
+        juce::AudioBuffer<float> silence(2, numSamples);
+        silence.clear();
+        renderProcessor(processor, silence);
+        renderProcessor(processor, silence);
+        const auto afterSilenceRms = rmsOfBuffer(renderProcessor(processor, input));
+        checkClose(afterSilenceRms, baseRms, baseRms * 0.15f,
+                   "gain match holds through silence");
+
+        // With matching on, input gain is a drive control: the output stays at
+        // the raw input level.
         setValue(processor, "mix", 0.0f);
-        const auto dryTrimmedRms = rmsOfBuffer(renderProcessor(processor, input));
-        checkClose(dryTrimmedRms, boostedRms, boostedRms * 0.05f,
-                   "input gain also affects the dry side of Mix");
+        const auto dryAtMatch = rmsOfBuffer(renderProcessor(processor, input));
+        checkClose(dryAtMatch, baseRms, baseRms * 0.10f,
+                   "gain match controls the dry side too");
         setValue(processor, "mix", 1.0f);
 
         // Gain Match owns the output level, so Master Volume is ignored.
-        setValue(processor, "volume", -24.0f);
+        setValue(processor, "volume", -60.0f);
         renderProcessor(processor, input);
         const auto matchWithVolumeDown = rmsOfBuffer(renderProcessor(processor, input));
-        checkClose(matchWithVolumeDown, boostedRms, boostedRms * 0.10f,
+        checkClose(matchWithVolumeDown, baseRms, baseRms * 0.10f,
                    "Master Volume is ignored while Gain Match is on");
         setValue(processor, "volume", 0.0f);
 
         setValue(processor, "gain_match", 0.0f);
+        renderProcessor(processor, input);
         setValue(processor, "input_trim", 0.0f);
         renderProcessor(processor, input);
         const auto restoredRms = rmsOfBuffer(renderProcessor(processor, input));

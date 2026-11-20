@@ -150,7 +150,8 @@ namespace CrushJoints
         {
             auto area = bounds.reduced(3, 4);
             auto clipArea = area.removeFromTop(10);
-            auto labelArea = area.removeFromBottom(16);
+            auto labelArea = area.removeFromBottom(13);
+            auto valueArea = area.removeFromBottom(12);
             auto barArea = area;
 
             g.setColour(CrushJointsLookAndFeel::background);
@@ -182,6 +183,10 @@ namespace CrushJoints
 
             g.setColour(CrushJointsLookAndFeel::dimText);
             g.drawText(label, labelArea, juce::Justification::centred, false);
+            g.setFont(juce::Font(juce::FontOptions(9.0f, juce::Font::bold)));
+            g.drawText(juce::String(decibels > -0.05f ? 0.0f : decibels, 0),
+                       valueArea, juce::Justification::centred, false);
+            g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
 
             auto led = juce::Rectangle<float>(static_cast<float>(clipArea.getCentreX()) - 4.0f,
                                               static_cast<float>(clipArea.getY()) + 1.0f, 8.0f, 8.0f);

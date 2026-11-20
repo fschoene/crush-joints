@@ -145,7 +145,7 @@ Ordered roughly by impact. "Measured" items come from
 4. **Randomize can produce extreme settings.** It respects locks and leaves
    switches alone, but can set several parameters to their extremes at once.
 5. **Master volume range is wider than the original (deliberate).** The plugin
-   keeps −24…+12 dB; the original is −∞…0 dB with `gain = knob^2.737`. The 20
+   keeps −60…+12 dB; the original is −∞…0 dB with `gain = knob^2.737`. The 20
    factory presets are converted with that law and stay inside the range. Mix
    and Volume use the original's 10 ms knob-domain ramps.
 6. **Compressor and filter are measured models.** They match the original to

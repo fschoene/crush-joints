@@ -49,7 +49,7 @@ crush-joints/
     ├── DSP/
     │   ├── Distortion.h/.cpp       # Tube + Mech waveshapers
     │   ├── LadderFilter.h/.cpp     # 2-pole resonant low-pass (historical name)
-    │   ├── Compressor.h/.cpp       # measured one-knob compressor + Phat (+ hidden Boom)
+    │   ├── Compressor.h/.cpp       # measured one-knob compressor + Phat (+ optional Boom)
     │   ├── Oversampler.h/.cpp      # 4x wrapper, not in the current path
     │   └── Master.h/.cpp           # mix, volume, hard clip
     └── Common/
@@ -190,7 +190,7 @@ in the editor.
 | Phat | `phat` | choice (Off/On) | — | false |
 | Boom | `boom` | choice (Off/On) | — | false |
 | Compressor on | `comp_on` | choice (Off/On) | — | true |
-| Volume | `volume` | float dB | −24–+12 | 0.0 |
+| Volume | `volume` | float dB | −60–+12 | 0.0 |
 | Mix | `mix` | float | 0.0–1.0 | 1.0 |
 | Master on | `master_on` | choice (Off/On) | — | true |
 | Input | `input_trim` | float dB | −24–+24 | 0.0 |
@@ -198,7 +198,7 @@ in the editor.
 
 Notes:
 
-- The original volume is −∞…0 dB with `gain = knob^2.737`. The −24…+12 dB range
+- The original volume is −∞…0 dB with `gain = knob^2.737`. The −60…+12 dB range
   is a deliberate deviation, kept for the CrushClone presets that use positive
   gain; the gain law and its 10 ms knob-domain ramp are the measured ones. See
   [STATUS.md](STATUS.md).
@@ -318,7 +318,7 @@ Each DSP class follows the same pattern:
 
 `Distortion` looks up the 101-entry tables with linear interpolation, so
 automation is smooth while integer knob positions match the measured curves.
-`Compressor` contains the measured model plus the hidden "Boom" stage (see
+`Compressor` contains the measured model plus the optional "Boom" stage (see
 [ROADMAP.md](ROADMAP.md)). `Master` applies the dry/wet blend, the measured
 volume law with 10 ms knob-domain ramps, the ±0.9999 clip and NaN/Inf
 sanitation.

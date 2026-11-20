@@ -35,7 +35,7 @@ namespace CrushJoints
     private:
         void snapToTargets();
 
-        float volume = 0.0f;    // -24 dB to +12 dB
+        float volume = 0.0f;    // -60 dB to +12 dB
         float mix = 1.0f;       // 0 = dry, 1 = wet
         bool masterOn = true;
 

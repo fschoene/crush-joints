@@ -5,7 +5,7 @@ namespace CrushJoints
 {
     namespace
     {
-        constexpr int kNumChips = kNumStages + 1; // stages plus the fixed Master
+        constexpr int kNumChips = kNumStages;
     }
 
     ChainStrip::ChainStrip()
@@ -83,12 +83,10 @@ namespace CrushJoints
         for (int i = 0; i < kNumChips; ++i)
         {
             const auto chip = chipBounds(i).toFloat();
-            const bool isMaster = i == kNumStages;
             const bool isDragged = i == dragIndex;
             const bool isDropTarget = i == dropIndex && dragIndex >= 0 && dragIndex != dropIndex;
 
-            g.setColour(isMaster ? CrushJointsLookAndFeel::background
-                                 : CrushJointsLookAndFeel::panelLight.withAlpha(isDragged ? 0.45f : 1.0f));
+            g.setColour(CrushJointsLookAndFeel::panelLight.withAlpha(isDragged ? 0.45f : 1.0f));
             g.fillRoundedRectangle(chip, 3.0f);
 
             g.setColour(isDropTarget ? CrushJointsLookAndFeel::accentBright
@@ -101,10 +99,9 @@ namespace CrushJoints
                 g.drawRoundedRectangle(chip.reduced(1.0f), 3.0f, 2.0f);
             }
 
-            g.setColour(isMaster ? CrushJointsLookAndFeel::dimText
-                                 : CrushJointsLookAndFeel::text);
+            g.setColour(CrushJointsLookAndFeel::text);
             g.setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
-            g.drawText(isMaster ? "MASTER" : stageDisplayName(order[static_cast<size_t>(i)]),
+            g.drawText(stageDisplayName(order[static_cast<size_t>(i)]),
                        chip.toNearestInt(), juce::Justification::centred, false);
         }
     }
@@ -114,9 +111,10 @@ namespace CrushJoints
         dragIndex = chipAt(event.getPosition());
         dropIndex = dragIndex;
 
-        if (dragIndex == kNumStages)
-            dragIndex = -1;
-        else if (dragIndex >= 0)
+        if (dragIndex < 0)
+            return;
+
+        if (dragIndex >= 0)
             selectedIndex = dragIndex;
 
         repaint();
