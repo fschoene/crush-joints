@@ -1,0 +1,197 @@
+# Bugs and Flaws
+
+A review of the `v2` branch (commit `a36d9c1`), recorded on 2026-11-19. The review went
+through the branch history (60 commits) and audited the final state of `Source/`, `Tests/`
+and the build/CI files. Every finding was verified against the code and, where JUCE
+behaviour matters, against the JUCE 9.0.4 sources on disk. Suspected findings that could
+not be confirmed were not recorded; several suspects were checked and cleared (see
+"Verified clean" at the end).
+
+Status re-checked on `fix/v2-hardening` (after `dbab914`, 2026-11-20): both offline test
+suites pass, and the fixed items below are verified absent from the code. This file now
+tracks only what is still open.
+
+Note on Boom: the review's central incidents (M1, M2) were caused by inserting the Boom
+parameter mid-list. Boom has since been removed entirely (`dbab914`); the findings below
+describe the historical layouts, and the state migration now covers three eras
+(ID-keyed current, 13-entry Boom-era positional, 12-entry pre-Boom positional).
+
+Severity classes:
+
+- **Major** — will misbehave or destroy user data in a real host/session.
+- **Minor** — a defect with a concrete but narrower failure scenario.
+- **Habit** — a maintainability issue (duplication, dead code, drift risk), not a runtime bug.
+
+---
+
+## Fixed (for reference)
+
+- **M1** — positional A/B snapshot corruption on pre/post-Boom states: fixed by
+  parameter-ID-keyed, versioned `AB`/`MIDI` state with positional migration. The
+  fixtures cover the 12-entry pre-Boom and the 13-entry Boom-era layouts (the Boom-era
+  Boom slot is dropped, not shifted) (`670ded7`, adapted in `dbab914`).
+- **M2** — AU parameter order: all parameters now carry version hints (legacy = 1,
+  Input/Gain Match = 2) (`670ded7`; the Boom parameter was removed later in `dbab914`).
+- **M4** — safe preset-library write (memory buffer, `.tmp` sibling, size check, single
+  replace) (`f3c1b2f`).
+- **M5** — `nan`/`inf` rejected with finite fallback; file-size cap; DTD/DOCTYPE files
+  rejected; unknown format versions refused (`f3c1b2f`).
+- **m1** — MIDI learn/mapped CCs are handled before the Master-off bypass, so a mapped
+  CC can turn the plugin back on (`670ded7`).
+- **m2** — MIDI Learn is cancelled when the editor closes, the learned CC is reported,
+  and the armed hint survives unrelated change broadcasts (`670ded7`, `8fef4ad`).
+- **m3** — all three async/modal callbacks (knob menu, save dialog, delete dialog) use
+  `SafePointer` (`f3c1b2f`, `670ded7`).
+- **m4** — `currentProgram` and `knobDragMode` are atomics (`f3c1b2f`, `670ded7`).
+- **m5** — `setStateInformation` rejects a foreign state root tag (`f3c1b2f`).
+- **m6** — user presets live in `~/Library/Application Support/CrushJoints/` with a
+  one-time copy from the old location (`f3c1b2f`).
+- **m7** — user presets can no longer shadow factory names (save, load, rename)
+  (`f3c1b2f`).
+- **m8** — the written `version` attribute is read; newer files are refused (`f3c1b2f`).
+- **m9** — preset containers are guarded by a `CriticalSection` (`f3c1b2f`).
+- **m10** — mouse-driven chain reordering updates the accessibility description
+  (`670ded7`).
+- **h3** — Boom comments refreshed (`670ded7`).
+- **h5 (partial)** — the chain strip derives its chip count from `kNumStages`
+  (`670ded7`).
+- **Test gaps 1 and 4** — malformed/untrusted preset tests and invalid program index
+  tests exist (`f3c1b2f`); cross-version state fixtures for both migration eras exist
+  (`670ded7`).
+- **Process note** — CI triggers on `v2` and `fix/**` pushes (`f3c1b2f`).
+
+---
+
+## Open
+
+### M3. User presets in the host program list: a changed library makes saved programs decode to other presets
+
+`getNumPrograms()` returns factory + user presets
+(`CrushJointsAudioProcessor::getNumPrograms`). The VST3 wrapper encodes the Program
+parameter with `stepCount = getNumPrograms() - 1` and decodes a saved normalised value as
+`jmin(stepCount, v * (stepCount + 1))` (`juce_audio_plugin_client_VST3.cpp:1086-1089`),
+then calls `setCurrentProgram` when the result differs from `getCurrentProgram()`
+(`:1043-1046`).
+
+Concretely: a project saved while the library had 33 programs stores program 31 as
+`31/32`. If the user later saves another user preset (34 programs), the host's replay of
+the stored value decodes to `31/32 × 34 → 32` and the wrapper calls `setCurrentProgram(32)`,
+which `applyPreset` executes — overwriting the just-restored project with a different
+preset. The plugin saves `currentProgram` inside its own state, which makes the
+*unchanged-library* case a no-op and hides the problem in testing; it fails exactly when
+the library changed between saving and restoring.
+
+**Fix:** keep the host program list to the factory bank only and manage user presets in a
+UI-only list. This is a deliberate, test-pinned design today, so changing it is a product
+decision — but the current design corrupts projects in the scenario above.
+
+---
+
+## Habits
+
+### h1. Measured constants duplicated across files (drift risk)
+
+The measured ground-truth constants exist in several places that must stay in sync:
+
+- `0.9999` limiter ceiling: `Master.cpp` (`kLimiterCeiling`) and a bare literal in the
+  processor's output clip check.
+- `0.010f` smoothing time: `LadderFilter.cpp`, `Master.cpp`, `Compressor.cpp`
+  (`kAmountSmoothingSeconds`).
+- `2.737` volume law exponent: `Master.cpp` and `Presets.cpp` (`kExponent`).
+- Volume range `[-60, +12]` and input trim range `[-24, +24]`: parameter layout,
+  preset loader, `legacyVolumeToDb` and `Master::setVolume`.
+
+`CutoffCurve::kMinHz/kMaxHz` shows the right pattern — one named constant shared by all
+consumers. Give the other measured constants the same treatment (e.g. a shared
+`MeasuredConstants.h` or constants in `CamelCrusherCoeffs.h`). This grew when the volume
+range moved to −60 dB (`8fef4ad`): four sites now carry the new value.
+
+### h2. Dead code shipped in the plugin target
+
+- `Source/DSP/Oversampler.cpp/.h` is compiled into the plugin but never used (no
+  oversampling in the signal path). Its comment also says "factor 2 => 4x oversampling" —
+  a JUCE factor of 2 is 2×.
+- `Master::processBlock`'s master-off branch is unreachable from the plugin (the
+  processor bypasses before ever calling `master.processBlock`), and its comment
+  ("output the untouched input") does not match what it copies (the post-trim,
+  post-gain-match dry buffer).
+- `LevelMeter`'s horizontal orientation branch is never used; both meters are created
+  vertical.
+
+Delete, or wire up, whichever is intended.
+
+### h4. Hand-maintained parallel lists in the preset loader/writer
+
+`loadUserPresets` and `writeUserPresets` spell out the same ~17 attributes
+independently; a field added to one side only will silently default on reload. Consider
+one table-driven list. The same applies to the parameter ID strings, which are repeated
+as literals across processor, editor and presets (the new `kCurrentParameterIds`/
+`kPreBoomParameterIds` tables in `PluginProcessor.cpp` are a first step) — shared
+`constexpr` ID constants would remove the typo/drift risk, and the C-style parameter
+casts could become static_casts with a null-check assert.
+
+### h5. Hardcoded machine-specific path
+
+`CMakeLists.txt` defaults `JUCE_ROOT` to `/Volumes/WDB/user/flo/JUCE` — a
+machine-specific path baked into the repo. Harmless because it is a cache default that
+CI overrides, but it surprises other checkouts; consider requiring `-DJUCE_ROOT` or an
+environment variable.
+
+### h6. Allocations and duplicated math in `paint()`
+
+`LevelMeter::paint` re-implements the dB mapping of `getNormalisedLevel()`/
+`getLevelText()` instead of calling them — and the dB readout added in `8fef4ad` is a
+third copy of the same mapping. The paint paths also construct `ColourGradient`/`juce::Font`
+objects per repaint (meters, chain strip chips, editor background). Not observable
+today, but the drawn bar, the readout and the screen-reader value can drift apart if one
+copy of the mapping changes. Have `paint()` call the accessors and hoist the reusable
+objects.
+
+---
+
+## Test coverage gaps
+
+Remaining gaps, after the additions in `f3c1b2f` and `670ded7`:
+
+1. **Hosted-AU parameter-order regression test.** The version hints are unit-tested
+   (`testParameterVersionHints`), but nothing pins the hosted AU order itself: a test
+   should reproduce JUCE's `generateAUParameterID` hash + version-hint sort and compare
+   against a frozen list. This matters again after the Boom removal (`dbab914`): the
+   hint-1 group keeps its internal hash order, but the real hosted order has not been
+   verified in an AU host since the parameter set changed — do that once (Logic)
+   before the next parameter is added.
+2. **Legacy state without an `AB` child.** The pre-Boom and Boom-era positional states
+   are covered by fixtures; the oldest fallback — a state with no `AB` child at all —
+   is still never executed by any test.
+3. **Preset/program activity while audio is being processed.** No test runs program
+   changes, preset saves or A/B switches against a running `processBlock`.
+
+---
+
+## Verified clean
+
+Areas that were examined and found clean, for the record:
+
+- **Processor audio path.** `processBlock` touches only atomics and pre-allocated
+  buffers; parameter reads use the atomic `get()`; MIDI learn is relayed to the message
+  thread via `AsyncUpdater`; the A/B lock is never taken on the audio thread; `dryBuffer`
+  is sized in `prepareToPlay`.
+- **`applyPreset` host notification.** `*param = value` uses
+  `AudioParameterFloat/Choice::operator=`, which calls `setValueNotifyingHost`
+  (verified in the JUCE 9.0.4 sources) — presets do notify the host.
+- **`ChainOrder.h`.** Correct permutation validation on every write path; encode/decode
+  round-trips; decode results re-validated by every consumer.
+- **`CutoffCurve`.** Correct at both edges and bijective; the table is the single source
+  shared by the parameter range and the loader.
+- **`CamelCrusherCoeffs`.** Pinned by an independent reference implementation in
+  `DSPTests`.
+- **Editor lifetime and layout.** LookAndFeel declaration order, attachment
+  destruction order, destructor cleanup, change-guarded repaints, layout arithmetic,
+  focus order and keyboard handling all verified.
+- **Historic fix commits.** `24e06dd` (no host notification from `setStateInformation`),
+  `6b1efcc` (switches as two-choice parameters) and `832afea` (chain persistence) do
+  what they say and introduced no regressions in the areas scanned.
+- **Gain-staging rework (`8fef4ad`).** The raw-input Gain Match target, the
+  hold-through-silence behaviour and the −60 dB volume floor are consistent across the
+  parameter layout, `Master`, the preset loader and the docs, and are covered by the
+  updated `testGainStaging` cases.
