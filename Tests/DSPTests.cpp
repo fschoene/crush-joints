@@ -593,53 +593,6 @@ namespace
         }
     }
 
-    void testCompressorBoom()
-    {
-        // The Boom stage is hidden: off by default, and when on it adds the
-        // low-shelf parallel leg (finite, different, and louder in the bass).
-        constexpr int numSamples = 44100;
-        std::vector<float> plain;
-        std::vector<float> boom;
-
-        for (bool on : { false, true })
-        {
-            CrushJoints::Compressor compressor;
-        configureCompressor(compressor, 0.5f, false);
-            compressor.setBoomMode(on);
-            compressor.reset();
-
-            auto& target = on ? boom : plain;
-
-            for (int offset = 0; offset < numSamples; offset += 512)
-            {
-                juce::AudioBuffer<float> block(2, 512);
-
-                for (int ch = 0; ch < 2; ++ch)
-                    for (int i = 0; i < 512; ++i)
-                        block.setSample(ch, i, 0.1f * std::sin(2.0f * juce::MathConstants<float>::pi * 60.0f
-                                                               * static_cast<float>(offset + i) / 44100.0f));
-
-                compressor.processBlock(block);
-
-                for (int i = 0; i < 512; ++i)
-                {
-                    check(std::isfinite(block.getSample(0, i)), "boom output is finite");
-                    target.push_back(block.getSample(0, i));
-                }
-            }
-        }
-
-        const auto tailRms = [](const std::vector<float>& v)
-        {
-            double sum = 0.0;
-            for (size_t i = v.size() / 2; i < v.size(); ++i)
-                sum += static_cast<double>(v[i]) * v[i];
-            return std::sqrt(sum / static_cast<double>(v.size() / 2));
-        };
-
-        check(tailRms(boom) > tailRms(plain) * 1.05, "boom adds low-end level");
-    }
-
     void testMaster()
     {
         CrushJoints::Master master;
@@ -1003,7 +956,6 @@ int main()
     testFilter();
     testCompressorStaticCurve();
     testCompressorDynamics();
-    testCompressorBoom();
     testMaster();
     testPresets();
 

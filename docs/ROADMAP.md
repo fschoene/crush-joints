@@ -10,7 +10,7 @@ in [MEASUREMENTS.md](MEASUREMENTS.md), the code design in
 | Version | Status | Summary |
 |---------|--------|---------|
 | **Version 1** | Core complete; release validation finishing | Faithful CamelCrusher clone plus the workflow needed to use it: full DSP chain, original 20-program bank plus CrushClone presets, user presets, mono/stereo support, A/B and a resizable editor |
-| **Version 2** | In progress | Workflow and sound-shaping upgrades: input/output meters, knob modes/MIDI Learn, gain staging, modular effect order, accessibility, final styling, smarter Randomize, exposed Boom mode |
+| **Version 2** | In progress | Workflow and sound-shaping upgrades: input/output meters, knob modes/MIDI Learn, gain staging, modular effect order, accessibility, final styling, smarter Randomize |
 
 ## Version 1 — faithful clone + modern workflow
 
@@ -116,8 +116,7 @@ Source of truth: [MEASUREMENTS.md](MEASUREMENTS.md), produced with
 - [x] Volume: the positive range (−60…+12 dB) is kept as a deliberate
       deviation; the 20 factory presets use the measured `knob^2.737` law.
 - [x] Filter: linear 2-pole biquad with `Q = 1 + 6·Res`, 10 ms parameter ramps.
-- [x] Compressor and Phat: the measured model replaces the earlier design; the
-      old Phat design is kept as an optional "Boom" stage.
+- [x] Compressor and Phat: the measured model replaces the earlier design.
 - [x] Signal chain order Mech → Filter → Tube → Compressor → Master, with a
       processor test.
 - [x] Mix/Volume 10 ms smoothing, linear in the knob value.
@@ -170,36 +169,7 @@ Starts after the v1 release work. Initial scope:
       (see below).
 - [x] Modular effect order: freely reorder Mech, Filter, Tube and Compressor,
       with Master fixed last (see below).
-- [x] Expose the **Boom** compressor mode (see below): parameter, editor
-      control, state and preset support, and a decision on its final name.
 - [ ] overhauled styling
-
-### Boom mode (compressor option)
-
-The earlier CrushJoints Phat design (itself inspired by CrushClone's parallel
-compression) is a 120 Hz +12 dB low shelf feeding a parallel compressor that
-is blended in more strongly as Amount rises. It is not part of the original
-CamelCrusher: measurements show that the real Phat mode only changes the
-detector and release timing ([MEASUREMENTS.md](MEASUREMENTS.md) §6). The design
-is kept as a stage of `Compressor` called **Boom** (working name; "Cloud"
-was the other candidate):
-
-- Exposed as the `boom` Off/On parameter, with a **BOOM** switch in the
-  Compressor module, state/preset support and a user-preset XML attribute.
-  `Compressor::setBoomMode(bool)` does the DSP switching.
-- It runs behind the main compressor: the compressed signal is low-shelf
-  boosted (120 Hz, +12 dB), squashed by a fixed compressor (−24 dB, 3:1,
-  10 ms / 120 ms) and crossfaded back in (50 % to 80 % with Amount, 20 ms
-  fade).
-  Feeding it from the compressor output is deliberate: the measured compressor
-  can add up to +40 dB, so a leg fed from the input would sit far below the main
-  path and never be heard.
-- `Tests/DSPTests.cpp` (`testCompressorBoom`) checks that it is off by default,
-  stays finite and adds low-end level when on. `Tests/ProcessorTests.cpp`
-  checks that the parameter changes the low end and survives state restore.
-- It is an extra switch rather than a third Phat state, follows Amount, and is
-  stored with the other preset parameters (default off). The final name is still
-  open; "Boom" is the working name.
 
 ### Gain staging
 

@@ -49,7 +49,7 @@ crush-joints/
     ├── DSP/
     │   ├── Distortion.h/.cpp       # Tube + Mech waveshapers
     │   ├── LadderFilter.h/.cpp     # 2-pole resonant low-pass (historical name)
-    │   ├── Compressor.h/.cpp       # measured one-knob compressor + Phat (+ optional Boom)
+    │   ├── Compressor.h/.cpp       # measured one-knob compressor + Phat
     │   ├── Oversampler.h/.cpp      # 4x wrapper, not in the current path
     │   └── Master.h/.cpp           # mix, volume, hard clip
     └── Common/
@@ -175,7 +175,7 @@ unused.
 
 ## 5. Parameters
 
-Fifteen APVTS parameters, created in the processor constructor and bound by ID
+Fourteen APVTS parameters, created in the processor constructor and bound by ID
 in the editor.
 
 | Parameter | ID | Type | Range | Default |
@@ -188,7 +188,6 @@ in the editor.
 | Filter on | `lpf_on` | choice (Off/On) | — | false |
 | Amount | `amount` | float | 0.0–1.0 | 0.0 |
 | Phat | `phat` | choice (Off/On) | — | false |
-| Boom | `boom` | choice (Off/On) | — | false |
 | Compressor on | `comp_on` | choice (Off/On) | — | true |
 | Volume | `volume` | float dB | −60–+12 | 0.0 |
 | Mix | `mix` | float | 0.0–1.0 | 1.0 |
@@ -205,11 +204,11 @@ Notes:
 - `cutoff` stores Hz, but its `NormalisableRange` uses the measured knob curve
   (`CutoffCurve`), so the knob, host automation and preset conversion share one
   law.
-- The seven switches are two-choice parameters (`Off`/`On`), not
+- The six switches are two-choice parameters (`Off`/`On`), not
   `AudioParameterBool`. This keeps their stored value discrete (0/1) when a host
   sends an arbitrary normalised value, which pluginval and DAW automation
   expect.
-- A/B comparison is a processor-level pair of snapshots of all 15 normalised
+- A/B comparison is a processor-level pair of snapshots of all 14 normalised
   values. Switching captures the current parameters and applies the other
   snapshot through `setValueNotifyingHost`, so the host sees the change. DSP
   classes hold no A/B state.
@@ -318,8 +317,7 @@ Each DSP class follows the same pattern:
 
 `Distortion` looks up the 101-entry tables with linear interpolation, so
 automation is smooth while integer knob positions match the measured curves.
-`Compressor` contains the measured model plus the optional "Boom" stage (see
-[ROADMAP.md](ROADMAP.md)). `Master` applies the dry/wet blend, the measured
+`Compressor` contains the measured model. `Master` applies the dry/wet blend, the measured
 volume law with 10 ms knob-domain ramps, the ±0.9999 clip and NaN/Inf
 sanitation.
 
@@ -329,7 +327,7 @@ sanitation.
 waveshapers against an independent reference and against recorded original
 output, the cutoff curve, the filter against the analytic biquad, the compressor
 against recorded original behaviour (static curve, dynamics, stereo link,
-bypass, switch-on, Boom), master clipping/bypass/mix/smoothing and the preset
+bypass, switch-on), master clipping/bypass/mix/smoothing and the preset
 bank including the legacy conversion.
 
 `Tests/ProcessorTests.cpp` (`CrushJointsProcessorTests`) covers A/B switching

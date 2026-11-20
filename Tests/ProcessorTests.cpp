@@ -127,13 +127,68 @@ namespace
         checkClose(getValue(processor, "mech"), 0.5f, 1.0e-4f,
                    "legacy A/B mech migrates");
         checkClose(getValue(processor, "comp_on"), 1.0f, 0.0f,
-                   "legacy comp_on stays comp_on, not Boom");
-        checkClose(getValue(processor, "boom"), 0.0f, 0.0f,
-                   "legacy comp_on does not become Boom");
+                   "legacy comp_on stays comp_on");
         check(processor.getMidiCCForParameter("comp_on") == 42,
               "legacy MIDI mapping follows the parameter, not the old index");
-        check(processor.getMidiCCForParameter("boom") == -1,
-              "legacy MIDI mapping does not land on Boom");
+
+        // A v2 state saved while Boom existed has thirteen positional values,
+        // with Boom at index 8. Its slot is dropped rather than shifted into
+        // comp_on, and the MIDI mapping follows the same layout.
+        juce::MemoryBlock postBoomState;
+        processor.getStateInformation(postBoomState);
+
+        std::unique_ptr<juce::XmlElement> postBoomXml(
+            juce::AudioProcessor::getXmlFromBinary(postBoomState.getData(),
+                                                  static_cast<int>(postBoomState.getSize())));
+        check(postBoomXml != nullptr, "post-Boom state parses");
+
+        auto postBoomTree = juce::ValueTree::fromXml(*postBoomXml);
+        auto postBoomAB = postBoomTree.getChildWithName("AB");
+
+        if (postBoomAB.isValid())
+            postBoomTree.removeChild(postBoomAB, nullptr);
+
+        if (auto postBoomMidi = postBoomTree.getChildWithName("MIDI"); postBoomMidi.isValid())
+            postBoomTree.removeChild(postBoomMidi, nullptr);
+
+        juce::ValueTree boomAB("AB");
+        boomAB.setProperty("active", 0, nullptr);
+
+        // Old order: tube, mech, tube_on, cutoff, res, lpf_on, amount, phat,
+        // boom, comp_on, volume, mix, master_on.
+        const float boomValues[] = { 0.2f, 0.3f, 1.0f, 0.5f, 0.2f, 1.0f,
+                                     0.4f, 1.0f, 1.0f, 0.0f, 0.3f, 0.8f, 1.0f };
+
+        for (int i = 0; i < 13; ++i)
+        {
+            boomAB.setProperty("a" + juce::String(i), boomValues[i], nullptr);
+            boomAB.setProperty("b" + juce::String(i), boomValues[i], nullptr);
+        }
+
+        postBoomTree.appendChild(boomAB, nullptr);
+
+        juce::ValueTree boomMidi("MIDI");
+        boomMidi.setProperty("cc8", 44, nullptr); // old Boom position
+        boomMidi.setProperty("cc9", 43, nullptr); // old comp_on position
+        postBoomTree.appendChild(boomMidi, nullptr);
+
+        juce::MemoryBlock boomState;
+        juce::AudioProcessor::copyXmlToBinary(*postBoomTree.createXml(), boomState);
+        processor.setStateInformation(boomState.getData(), static_cast<int>(boomState.getSize()));
+        processor.setActiveABSlot(1);
+
+        const float expectedVolume = getParam(processor, "volume")->convertFrom0to1(0.3f);
+
+        checkClose(getValue(processor, "comp_on"), 0.0f, 0.0f,
+                   "Boom-era comp_on keeps its value");
+        checkClose(getValue(processor, "volume"), expectedVolume, 1.0e-4f,
+                   "Boom-era volume keeps its value");
+        checkClose(getValue(processor, "mix"), 0.8f, 1.0e-4f,
+                   "Boom-era mix keeps its value");
+        check(processor.getMidiCCForParameter("comp_on") == 43,
+              "Boom-era MIDI comp_on follows the parameter");
+        check(processor.getMidiCCForParameter("volume") == -1,
+              "Boom-era MIDI mapping does not shift into volume");
     }
 
     void testParameterVersionHints()
@@ -143,8 +198,6 @@ namespace
 
         check(apvts->getParameter("tube")->getVersionHint() == 1,
               "pre-v2 parameters use AU version hint 1");
-        check(apvts->getParameter("boom")->getVersionHint() == 2,
-              "Boom uses AU version hint 2");
         check(apvts->getParameter("input_trim")->getVersionHint() == 2,
               "Input gain uses AU version hint 2");
         check(apvts->getParameter("gain_match")->getVersionHint() == 2,
@@ -164,7 +217,6 @@ namespace
         check(processor.getCurrentProgram() == 0, "invalid high program is ignored");
 
         processor.setCurrentProgram(3); // GTR Crunch
-        checkClose(getValue(processor, "boom"), 0.0f, 0.0f, "factory presets start with Boom off");
         checkClose(getValue(processor, "input_trim"), 0.0f, 1.0e-4f, "factory presets start with input trim at 0 dB");
         checkClose(getValue(processor, "gain_match"), 0.0f, 0.0f, "factory presets start with Gain Match off");
         check(processor.getCurrentProgram() == 3, "current program index");
@@ -178,7 +230,6 @@ namespace
         processor.setActiveABSlot(1);
         setValue(processor, "tube", 0.3f);
         processor.setCurrentProgram(3); // active B becomes GTR Crunch
-        setValue(processor, "boom", 1.0f);
 
         const CrushJoints::ChainOrder customOrder {
             CrushJoints::Stage::compressor,
@@ -193,14 +244,12 @@ namespace
 
         processor.setCurrentProgram(0);
         setValue(processor, "tube", 0.9f);
-        setValue(processor, "boom", 0.0f);
 
         processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
 
         check(processor.getCurrentProgram() == 3, "program index survives state restore");
         check(processor.getActiveABSlot() == 1, "active A/B slot survives state restore");
         checkClose(getValue(processor, "tube"), 0.4f, 1.0e-4f, "parameters survive state restore");
-        checkClose(getValue(processor, "boom"), 1.0f, 0.0f, "Boom survives state restore");
         check(processor.getChainOrder() == customOrder, "chain order survives state restore");
 
         processor.setActiveABSlot(0);
@@ -426,17 +475,6 @@ namespace
             check(std::abs(rmsOfBuffer(amountZeroPhat) - rmsOfBuffer(amountZeroNoPhat)) > 0.0005f,
                   "phat mode is audible at Amount 0");
 
-            // Boom is an extra stage behind the compressor and must change the
-            // low end even when Phat is off.
-            setValue(processor, "phat", 0.0f);
-            setValue(processor, "amount", 0.5f);
-            setValue(processor, "boom", 0.0f);
-            const auto noBoom = renderProcessor(processor, lowInput);
-            setValue(processor, "boom", 1.0f);
-            const auto withBoom = renderProcessor(processor, lowInput);
-            check(std::abs(rmsOfBuffer(withBoom) - rmsOfBuffer(noBoom)) > 0.001f,
-                  "boom mode changes the low-frequency output");
-            setValue(processor, "boom", 0.0f);
         }
     }
 

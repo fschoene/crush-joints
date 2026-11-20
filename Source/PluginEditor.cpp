@@ -230,16 +230,12 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     addToContent(amountLabel);
 
     configureToggle(phatButton, "PHAT");
-    configureToggle(boomButton, "BOOM");
-    boomButton.setTooltip("Boom: extra parallel low-end compression (not in the original)");
     configureToggle(compOnButton, "ON");
     addToContent(phatButton);
-    addToContent(boomButton);
     addToContent(compOnButton);
 
     amountAttachment = std::make_unique<SliderAttachment>(apvts, "amount", amountSlider);
     phatAttachment   = std::make_unique<ButtonAttachment>(apvts, "phat", phatButton);
-    boomAttachment   = std::make_unique<ButtonAttachment>(apvts, "boom", boomButton);
     compOnAttachment = std::make_unique<ButtonAttachment>(apvts, "comp_on", compOnButton);
 
     // ---- Master --------------------------------------------------------------
@@ -314,7 +310,6 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     hookToggleReadout(lpfOnButton, "FILTER");
     hookToggleReadout(compOnButton, "COMPRESSOR");
     hookToggleReadout(phatButton, "PHAT");
-    hookToggleReadout(boomButton, "BOOM");
     hookToggleReadout(masterOnButton, "MASTER");
 
     hookReadout(inputTrimSlider, "INPUT");
@@ -403,7 +398,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     filterGroup.setTitle("Filter");
     filterGroup.setDescription("Resonant low-pass filter");
     compressorGroup.setTitle("Compressor");
-    compressorGroup.setDescription("Compressor, Phat and Boom");
+    compressorGroup.setDescription("Compressor and Phat");
     masterGroup.setTitle("Master");
     masterGroup.setDescription("Output mix, volume and clipping");
     metersGroup.setTitle("Levels");
@@ -445,7 +440,6 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     configureAccessibility(tubeOnButton, "Distortion on/off", "Enable or bypass the distortion stage");
     configureAccessibility(lpfOnButton, "Filter on/off", "Enable or bypass the filter");
     configureAccessibility(phatButton, "Phat mode", "Enable or disable Phat mode");
-    configureAccessibility(boomButton, "Boom mode", "Enable or disable the Boom compressor stage");
     configureAccessibility(compOnButton, "Compressor on/off", "Enable or bypass the compressor");
     configureAccessibility(masterOnButton, "Master on/off", "Bypass the entire plugin");
 
@@ -483,7 +477,6 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
                              static_cast<juce::Component*>(&resLock),
                              static_cast<juce::Component*>(&amountSlider),
                              static_cast<juce::Component*>(&phatButton),
-                             static_cast<juce::Component*>(&boomButton),
                              static_cast<juce::Component*>(&compOnButton),
                              static_cast<juce::Component*>(&amountLock),
                              static_cast<juce::Component*>(&volumeSlider),
@@ -606,13 +599,27 @@ void CrushJointsAudioProcessorEditor::layoutContent()
         group.setBounds(bounds);
         auto content = bounds.reduced(10).withTrimmedTop(20);
 
-        auto toggleArea = content.removeFromBottom(toggle3 != nullptr ? 84 : 28);
+        const bool stackTwoToggles = toggle2 != nullptr && toggle3 == nullptr
+                                     && content.getWidth() < 180;
+
+        auto toggleArea = content.removeFromBottom(
+            toggle3 != nullptr ? 84 : (stackTwoToggles ? 56 : 28));
+
         if (toggle3 != nullptr)
         {
             // Three switches: one full-width row each, so the labels fit.
             for (auto* toggle : { &toggle1, toggle2, toggle3 })
                 toggle->setBounds(toggleArea.removeFromTop(28).withSizeKeepingCentre(
                     juce::jmin(toggleArea.getWidth(), 90), 24));
+        }
+        else if (stackTwoToggles)
+        {
+            // Narrow five-column layout: stack two switches instead of
+            // truncating the labels.
+            toggle1.setBounds(toggleArea.removeFromTop(28).withSizeKeepingCentre(
+                juce::jmin(toggleArea.getWidth(), 90), 24));
+            toggle2->setBounds(toggleArea.withSizeKeepingCentre(
+                juce::jmin(toggleArea.getWidth(), 90), 24));
         }
         else if (toggle2 != nullptr)
         {
@@ -683,7 +690,7 @@ void CrushJointsAudioProcessorEditor::layoutContent()
     layoutModule(columns.removeFromLeft(columnWidth), compressorGroup,
                  amountLabel, amountLock, amountSlider,
                  nullptr, nullptr, nullptr,
-                 compOnButton, &phatButton, &boomButton);
+                 compOnButton, &phatButton, nullptr);
 
     layoutModule(columns, masterGroup,
                  volumeLabel, volumeLock, volumeSlider,
@@ -829,7 +836,7 @@ void CrushJointsAudioProcessorEditor::updateModuleVisuals()
             &resSlider, &cutoffLock, &resLock },
           lpfOnButton.getToggleState());
 
-    apply({ &compressorGroup, &amountLabel, &amountSlider, &amountLock, &phatButton, &boomButton },
+    apply({ &compressorGroup, &amountLabel, &amountSlider, &amountLock, &phatButton },
           compOnButton.getToggleState());
 
     apply({ &masterGroup, &volumeLabel, &mixLabel, &volumeSlider,
@@ -851,7 +858,6 @@ void CrushJointsAudioProcessorEditor::updateModuleVisuals()
     lpfOnButton.setAlpha(1.0f);
     compOnButton.setAlpha(1.0f);
     phatButton.setAlpha(masterOn && compOnButton.getToggleState() ? 1.0f : 0.38f);
-    boomButton.setAlpha(masterOn && compOnButton.getToggleState() ? 1.0f : 0.38f);
     masterOnButton.setAlpha(1.0f);
 }
 

@@ -30,7 +30,6 @@ namespace CrushJoints
         float mix = 1.0f;
         bool masterOn = true;
         PresetCategory category = PresetCategory::crushClone;
-        bool boom = false;
         float inputTrim = 0.0f;
         bool gainMatch = false;
         ChainOrder chainOrder = kDefaultChainOrder;

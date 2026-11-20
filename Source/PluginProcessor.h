@@ -143,7 +143,6 @@ public:
     
     juce::AudioParameterFloat* amountParam;
     juce::AudioParameterChoice* phatParam;
-    juce::AudioParameterChoice* boomParam;
     juce::AudioParameterChoice* compOnParam;
     
     juce::AudioParameterFloat* volumeParam;
@@ -157,7 +156,7 @@ public:
 
 private:
     //==============================================================================
-    static constexpr int kNumParameters = 15;
+    static constexpr int kNumParameters = 14;
 
     struct ParameterSnapshot
     {

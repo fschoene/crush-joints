@@ -1,7 +1,7 @@
 // Offline renderer for the CrushJoints DSP chain, for A/B tests against the original plugin.
 //   cjrender in.f32 out.f32 [sampleRate] [blockSize] key=value ...
 // Raw interleaved stereo float32. Keys use CrushJoints units: tube mech tube_on cutoff(Hz) res
-// lpf_on amount phat comp_on boom volume(dB) mix master_on.
+// lpf_on amount phat comp_on volume(dB) mix master_on.
 // The chain matches PluginProcessor::processBlock.
 #include <juce_dsp/juce_dsp.h>
 
@@ -36,7 +36,7 @@ int main(int argc, char** argv)
 
     std::map<std::string, float> p {
         { "tube", 0.0f }, { "mech", 0.0f }, { "tube_on", 1.0f }, { "cutoff", 16000.0f }, { "res", 0.0f },
-        { "lpf_on", 0.0f }, { "amount", 0.0f }, { "phat", 0.0f }, { "comp_on", 1.0f }, { "boom", 0.0f },
+        { "lpf_on", 0.0f }, { "amount", 0.0f }, { "phat", 0.0f }, { "comp_on", 1.0f },
         { "volume", 0.0f }, { "mix", 1.0f }, { "master_on", 1.0f },
     };
 
@@ -81,7 +81,6 @@ int main(int argc, char** argv)
     compressor.setAmount(p["amount"]);
     compressor.setPhatMode(p["phat"] > 0.5f);
     compressor.setCompressorOn(p["comp_on"] > 0.5f);
-    compressor.setBoomMode(p["boom"] > 0.5f);
     compressor.reset();
     master.setVolume(p["volume"]);
     master.setMix(p["mix"]);

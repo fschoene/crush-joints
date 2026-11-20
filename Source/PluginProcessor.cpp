@@ -22,7 +22,7 @@ namespace
 
     constexpr const char* kCurrentParameterIds[] = {
         "tube", "mech", "tube_on", "cutoff", "res", "lpf_on",
-        "amount", "phat", "boom", "comp_on", "volume", "mix", "master_on",
+        "amount", "phat", "comp_on", "volume", "mix", "master_on",
         "input_trim", "gain_match"
     };
 
@@ -30,6 +30,29 @@ namespace
         "tube", "mech", "tube_on", "cutoff", "res", "lpf_on",
         "amount", "phat", "comp_on", "volume", "mix", "master_on"
     };
+
+    constexpr const char* kPostBoomParameterIds[] = {
+        "tube", "mech", "tube_on", "cutoff", "res", "lpf_on",
+        "amount", "phat", "boom", "comp_on", "volume", "mix", "master_on"
+    };
+
+    constexpr const char* kOldFullParameterIds[] = {
+        "tube", "mech", "tube_on", "cutoff", "res", "lpf_on",
+        "amount", "phat", "boom", "comp_on", "volume", "mix", "master_on",
+        "input_trim", "gain_match"
+    };
+
+    const char* const* legacyIdsForCount(int count) noexcept
+    {
+        if (count == 12)
+            return kPreBoomParameterIds;
+        if (count == 13)
+            return kPostBoomParameterIds;
+        if (count == 15)
+            return kOldFullParameterIds;
+
+        return nullptr;
+    }
 
     juce::AudioParameterChoice* makeOnOff(const juce::String& id,
                                           const juce::String& name,
@@ -90,8 +113,6 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
                 std::unique_ptr<juce::AudioParameterChoice>(
                     makeOnOff("phat", "Phat Mode", false, kLegacyParameterHint)),
                 std::unique_ptr<juce::AudioParameterChoice>(
-                    makeOnOff("boom", "Boom Mode", false, kV2ParameterHint)),
-                std::unique_ptr<juce::AudioParameterChoice>(
                     makeOnOff("comp_on", "Compressor On", true, kLegacyParameterHint)),
                 
                 // Master parameters
@@ -121,7 +142,6 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
     
     amountParam = (juce::AudioParameterFloat*)apvts.getParameter("amount");
     phatParam = (juce::AudioParameterChoice*)apvts.getParameter("phat");
-    boomParam = (juce::AudioParameterChoice*)apvts.getParameter("boom");
     compOnParam = (juce::AudioParameterChoice*)apvts.getParameter("comp_on");
     
     volumeParam = (juce::AudioParameterFloat*)apvts.getParameter("volume");
@@ -133,7 +153,7 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
     parameterRefs = {
         tubeParam, mechParam, tubeOnParam,
         cutoffParam, resParam, lpfOnParam,
-        amountParam, phatParam, boomParam, compOnParam,
+        amountParam, phatParam, compOnParam,
         volumeParam, mixParam, masterOnParam, inputTrimParam, gainMatchParam
     };
 
@@ -318,7 +338,6 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 
     compressor.setAmount(amountParam->get());
     compressor.setPhatMode(isOn(phatParam));
-    compressor.setBoomMode(isOn(boomParam));
     compressor.setCompressorOn(isOn(compOnParam));
 
     const bool gainMatch = isOn(gainMatchParam);
@@ -883,7 +902,6 @@ void CrushJointsAudioProcessor::applyPreset(const CrushJoints::Preset& preset)
     *lpfOnParam    = preset.lpfOn ? 1 : 0;
     *amountParam   = preset.amount;
     *phatParam     = preset.phat ? 1 : 0;
-    *boomParam     = preset.boom ? 1 : 0;
     *compOnParam   = preset.compOn ? 1 : 0;
     *volumeParam   = preset.volume;
     *mixParam      = preset.mix;
@@ -905,7 +923,6 @@ CrushJoints::Preset CrushJointsAudioProcessor::captureAsPreset(const juce::Strin
     preset.lpfOn = isOn(lpfOnParam);
     preset.amount = amountParam->get();
     preset.phat = isOn(phatParam);
-    preset.boom = isOn(boomParam);
     preset.compOn = isOn(compOnParam);
     preset.volume = volumeParam->get();
     preset.mix = mixParam->get();
@@ -1068,10 +1085,14 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     if (midiState.isValid())
     {
         const int midiVersion = static_cast<int>(midiState.getProperty("version", 1));
-        const bool preBoomState = abState.isValid()
-                                  && static_cast<int>(abState.getProperty("version", 1)) < 2
-                                  && abState.hasProperty("a11")
-                                  && ! abState.hasProperty("a12");
+
+        int abPositionalCount = 0;
+
+        if (abState.isValid() && static_cast<int>(abState.getProperty("version", 1)) < 2)
+            while (abState.hasProperty("a" + juce::String(abPositionalCount)))
+                ++abPositionalCount;
+
+        const char* const* legacyIds = legacyIdsForCount(abPositionalCount);
 
         if (midiVersion >= 2)
         {
@@ -1087,7 +1108,12 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
         }
         else
         {
-            for (int position = 0; position < 15; ++position)
+            // Without a readable A/B slot we fall back to the full pre-v2
+            // positional list (which still contained Boom).
+            const char* const* ids = legacyIds != nullptr ? legacyIds : kOldFullParameterIds;
+            const int positions = legacyIds != nullptr ? abPositionalCount : 15;
+
+            for (int position = 0; position < positions; ++position)
             {
                 const int controller = static_cast<int>(
                     midiState.getProperty("cc" + juce::String(position), -1));
@@ -1095,9 +1121,11 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
                 if (controller < 0 || controller >= 128)
                     continue;
 
-                const char* id = preBoomState && position < 12
-                                     ? kPreBoomParameterIds[position]
-                                     : kCurrentParameterIds[position];
+                const char* id = ids[position];
+
+                if (juce::String(id) == "boom")
+                    continue;
+
                 const int parameterIndex = findParameterIndex(id);
 
                 if (parameterIndex >= 0)
@@ -1120,7 +1148,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
             while (abState.hasProperty("a" + juce::String(positionalCount)))
                 ++positionalCount;
 
-            const bool preBoomState = ! idKeyed && positionalCount == 12;
+            const char* const* legacyIds = idKeyed ? nullptr : legacyIdsForCount(positionalCount);
 
             for (int i = 0; i < kNumParameters; ++i)
             {
@@ -1146,12 +1174,21 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
             }
             else
             {
-                const int count = juce::jmin(positionalCount, kNumParameters);
+                const int count = legacyIds != nullptr
+                                      ? positionalCount
+                                      : juce::jmin(positionalCount, kNumParameters);
 
                 for (int position = 0; position < count; ++position)
                 {
-                    const int destination = preBoomState
-                                                ? findParameterIndex(kPreBoomParameterIds[position])
+                    const char* id = legacyIds != nullptr
+                                         ? legacyIds[position]
+                                         : kCurrentParameterIds[position];
+
+                    if (legacyIds != nullptr && juce::String(id) == "boom")
+                        continue;
+
+                    const int destination = legacyIds != nullptr
+                                                ? findParameterIndex(id)
                                                 : position;
 
                     if (destination < 0 || destination >= kNumParameters)

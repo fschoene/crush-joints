@@ -23,10 +23,6 @@ namespace CrushJoints
 
         Amount changes ramp over 10 ms. Switching the module on starts from
         unity gain and an empty envelope.
-
-        The original CrushJoints Phat design (low shelf plus a heavy parallel
-        compressor, blended in with Amount) is kept as the "Boom" stage behind
-        the compressor and is exposed through the boom parameter.
     */
     class Compressor
     {
@@ -43,9 +39,6 @@ namespace CrushJoints
         void setPhatMode(bool on);
         void setCompressorOn(bool on);
 
-        // Extra stage behind the compressor, controlled by the boom parameter.
-        void setBoomMode(bool on);
-
         // Gain applied to the most recent sample, in dB (includes makeup).
         float getGainDb() const noexcept;
 
@@ -58,9 +51,6 @@ namespace CrushJoints
         };
 
         static Curve makeCurve(float amount);
-        float boomLegGain(float peak);
-        static float boomStaticGainDb(float levelDb);
-
         double sampleRate = 44100.0;
         int numChannels = 2;
 
@@ -82,14 +72,5 @@ namespace CrushJoints
         float releaseStep = 0.0f;
         float rampSamples = 11.0f;
 
-        // Boom stage (hidden)
-        bool boomMode = false;
-        bool boomWasOn = false;
-        juce::SmoothedValue<float> smoothedBoom;
-        float boomEnvelope = 0.0f;
-        float boomAttackCoeff = 0.0f;
-        float boomReleaseCoeff = 0.0f;
-        float boomMakeup = 1.0f;
-        std::array<juce::dsp::IIR::Filter<float>, 2> boomShelf;
     };
 }

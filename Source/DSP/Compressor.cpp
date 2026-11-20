@@ -32,20 +32,6 @@ namespace CrushJoints
             0.7118f, 0.7073f, 0.7030f, 0.6986f, 0.6943f,
         };
 
-        // Boom stage: the former Phat design, now behind the compressor.
-        constexpr float kBoomShelfFrequency = 120.0f;
-        constexpr float kBoomShelfGain = 4.0f; // linear -> about +12 dB
-        constexpr float kBoomThresholdDb = -24.0f;
-        constexpr float kBoomRatio = 3.0f;
-        constexpr float kBoomKneeWidthDb = 6.0f;
-        constexpr float kBoomAttackMs = 10.0f;
-        constexpr float kBoomReleaseMs = 120.0f;
-        constexpr float kBoomMixMin = 0.5f;
-        constexpr float kBoomMixMax = 0.8f;
-        constexpr float kBoomSmoothingSeconds = 0.02f;
-        constexpr float kBoomMaxMakeupDb = 18.0f;
-        constexpr float kBoomMakeupReferenceDb = -6.0f;
-
         float coefficientFor(float amount) noexcept
         {
             const float position = juce::jlimit(0.0f, 1.0f, amount) * 100.0f;
@@ -54,10 +40,6 @@ namespace CrushJoints
             return kCoefficient[index] + (kCoefficient[index + 1] - kCoefficient[index]) * fraction;
         }
 
-        float timeToCoeff(float milliseconds, double sampleRate)
-        {
-            return std::exp(-1.0f / (milliseconds * 0.001f * static_cast<float>(sampleRate)));
-        }
     }
 
     Compressor::Compressor()
@@ -82,29 +64,6 @@ namespace CrushJoints
         return result;
     }
 
-    float Compressor::boomStaticGainDb(float levelDb)
-    {
-        const float halfKnee = kBoomKneeWidthDb * 0.5f;
-
-        if (levelDb < kBoomThresholdDb - halfKnee)
-            return 0.0f;
-
-        if (levelDb > kBoomThresholdDb + halfKnee)
-            return (kBoomThresholdDb + (levelDb - kBoomThresholdDb) / kBoomRatio) - levelDb;
-
-        const float x = levelDb - kBoomThresholdDb + halfKnee;
-        return ((1.0f / kBoomRatio - 1.0f) * x * x) / (2.0f * kBoomKneeWidthDb);
-    }
-
-    float Compressor::boomLegGain(float peak)
-    {
-        const float coeff = (peak > boomEnvelope) ? boomAttackCoeff : boomReleaseCoeff;
-        boomEnvelope = coeff * boomEnvelope + (1.0f - coeff) * peak;
-
-        const float levelDb = juce::Decibels::gainToDecibels(juce::jmax(boomEnvelope, 1.0e-8f), -80.0f);
-        return juce::Decibels::decibelsToGain(boomStaticGainDb(levelDb)) * boomMakeup;
-    }
-
     void Compressor::prepareToPlay(double newSampleRate, int /*samplesPerBlock*/, int newNumChannels)
     {
         sampleRate = newSampleRate;
@@ -115,18 +74,6 @@ namespace CrushJoints
         rampSamples = kRampSeconds * static_cast<float>(sampleRate);
 
         smoothedAmount.reset(sampleRate, kAmountSmoothingSeconds);
-        smoothedBoom.reset(sampleRate, kBoomSmoothingSeconds);
-
-        const auto coefficients = juce::dsp::IIR::Coefficients<float>::makeLowShelf(
-            sampleRate, kBoomShelfFrequency, 0.7f, kBoomShelfGain);
-
-        for (auto& shelf : boomShelf)
-            shelf.coefficients = coefficients;
-
-        boomAttackCoeff = timeToCoeff(kBoomAttackMs, sampleRate);
-        boomReleaseCoeff = timeToCoeff(kBoomReleaseMs, sampleRate);
-        boomMakeup = juce::Decibels::decibelsToGain(
-            juce::jlimit(0.0f, kBoomMaxMakeupDb, -boomStaticGainDb(kBoomMakeupReferenceDb)));
 
         reset();
     }
@@ -134,16 +81,9 @@ namespace CrushJoints
     void Compressor::reset()
     {
         envelope = 0.0f;
-        boomEnvelope = 0.0f;
         phatWasOn = phatMode;
         wasOn = false;
         needsSnap = true;
-
-        smoothedBoom.setCurrentAndTargetValue(boomMode ? 1.0f : 0.0f);
-        boomWasOn = boomMode;
-
-        for (auto& shelf : boomShelf)
-            shelf.reset();
 
         curve = makeCurve(amount);
         gain = curve.makeup;
@@ -194,20 +134,6 @@ namespace CrushJoints
                 envelope = 0.0f;
 
             phatWasOn = phatMode;
-        }
-
-        if (boomMode != boomWasOn)
-        {
-            if (boomMode)
-            {
-                for (auto& shelf : boomShelf)
-                    shelf.reset();
-
-                boomEnvelope = 0.0f;
-            }
-
-            smoothedBoom.setTargetValue(boomMode ? 1.0f : 0.0f);
-            boomWasOn = boomMode;
         }
 
         smoothedAmount.setTargetValue(amount);
@@ -262,40 +188,8 @@ namespace CrushJoints
                 gain += step;
             }
 
-            std::array<float, 2> output {};
             for (int ch = 0; ch < channels; ++ch)
-                output[static_cast<size_t>(ch)] = input[static_cast<size_t>(ch)] * gain;
-
-            const float boomLevel = smoothedBoom.getNextValue();
-
-            if (boomLevel <= 0.0f)
-            {
-                for (int ch = 0; ch < channels; ++ch)
-                    data[static_cast<size_t>(ch)][i] = output[static_cast<size_t>(ch)];
-
-                continue;
-            }
-
-            // Boom: boost the lows of the compressed signal, squash them with a
-            // heavy compressor and blend the result in.
-            std::array<float, 2> shelved {};
-            float shelvedPeak = 0.0f;
-
-            for (int ch = 0; ch < channels; ++ch)
-            {
-                const auto idx = static_cast<size_t>(ch);
-                shelved[idx] = boomShelf[idx].processSample(output[idx]);
-                shelvedPeak = juce::jmax(shelvedPeak, std::abs(shelved[idx]));
-            }
-
-            const float legGain = boomLegGain(shelvedPeak);
-            const float mix = juce::jmap(currentAmount, kBoomMixMin, kBoomMixMax) * boomLevel;
-
-            for (int ch = 0; ch < channels; ++ch)
-            {
-                const auto idx = static_cast<size_t>(ch);
-                data[idx][i] = output[idx] * (1.0f - mix) + shelved[idx] * legGain * mix;
-            }
+                data[static_cast<size_t>(ch)][i] = input[static_cast<size_t>(ch)] * gain;
         }
     }
 
@@ -314,8 +208,4 @@ namespace CrushJoints
         compressorOn = on;
     }
 
-    void Compressor::setBoomMode(bool on)
-    {
-        boomMode = on;
-    }
 }

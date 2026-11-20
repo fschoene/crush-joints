@@ -40,10 +40,10 @@ build/CrushJointsProcessorTests_artefacts/Release/CrushJointsProcessorTests
 | Processor tests | ✅ passing | `CrushJointsProcessorTests` |
 | Plugin entry point | ✅ working | `createPluginFilter()` present |
 | Processor/buses/state | ✅ working | stereo, mono/mono and mono/stereo; APVTS XML plus program, A/B and locks |
-| Parameter set | ✅ working | 15 parameters, editor attachments bound |
+| Parameter set | ✅ working | 14 parameters, editor attachments bound |
 | Distortion DSP | ✅ implemented | measured 101-entry Tube/Mech tables, Mech → Filter → Tube |
 | Filter DSP | ✅ implemented | 2-pole low-pass, Q = 1 + 6·Res, original cutoff curve, 10 ms ramps; the original's output limiter is missing |
-| Compressor DSP | ✅ implemented | measured model; Phat = instant detector; Boom exposed as a switch |
+| Compressor DSP | ✅ implemented | measured model; Phat = instant detector |
 | Master DSP | ✅ implemented | mix, volume, full bypass, ±0.9999 clip, 10 ms ramps, NaN/Inf cleanup |
 | Oversampling | ⚠️ not in path | deliberate: matches the original, keeps the dry/wet path latency-free |
 | Factory presets | ✅ working | Default + 20 Legacy/Original + 11 CrushClone, grouped |
@@ -67,7 +67,7 @@ All processor tests passed.
 `CrushJointsTests` covers the distortion tables and recorded original output,
 the cutoff curve, the filter against the analytic biquad, the compressor against
 recorded original behaviour (static curve, dynamics, stereo link, bypass,
-switch-on, Boom), master clipping/bypass/mix/smoothing and the preset bank
+switch-on), master clipping/bypass/mix/smoothing and the preset bank
 including the legacy conversion. `CrushJointsProcessorTests` covers A/B
 switching and copying, bus layouts, programs, state round-trip, user presets,
 randomize locks, the signal-chain order, the input/output meters with clip
@@ -151,8 +151,7 @@ Ordered roughly by impact. "Measured" items come from
 6. **Compressor and filter are measured models.** They match the original to
    better than −65 dB on test signals. The remaining differences are the filter
    limiter (item 0), the exact filter state when switched on, and the Amount-fade
-   shape when the compressor is switched on (within a few percent). The hidden
-   "Boom" stage is a CrushJoints invention with no counterpart in the original.
+   shape when the compressor is switched on (within a few percent).
 7. **Format coverage.** Only VST3, AU and Standalone are built; there is no
    CLAP, LV2 or AAX target.
 8. **No CI.** Build and validators are run manually. The GPLv3 `LICENSE` file is

@@ -598,7 +598,6 @@ namespace CrushJoints
             preset.mix = juce::jlimit(0.0f, 1.0f,
                                       finiteAttribute(*element, "mix", 1.0f));
             preset.masterOn = element->getBoolAttribute("masterOn", true);
-            preset.boom = element->getBoolAttribute("boom", false);
             preset.inputTrim = juce::jlimit(-24.0f, 24.0f,
                                             finiteAttribute(*element, "inputTrim", 0.0f));
             preset.gainMatch = element->getBoolAttribute("gainMatch", false);
@@ -667,7 +666,6 @@ namespace CrushJoints
             element->setAttribute("volume", preset.volume);
             element->setAttribute("mix", preset.mix);
             element->setAttribute("masterOn", preset.masterOn ? 1 : 0);
-            element->setAttribute("boom", preset.boom ? 1 : 0);
             element->setAttribute("inputTrim", preset.inputTrim);
             element->setAttribute("gainMatch", preset.gainMatch ? 1 : 0);
 
