@@ -17,13 +17,29 @@ namespace
         return parameter->getIndex() != 0;
     }
 
+    constexpr int kLegacyParameterHint = 1;
+    constexpr int kV2ParameterHint = 2;
+
+    constexpr const char* kCurrentParameterIds[] = {
+        "tube", "mech", "tube_on", "cutoff", "res", "lpf_on",
+        "amount", "phat", "boom", "comp_on", "volume", "mix", "master_on",
+        "input_trim", "gain_match"
+    };
+
+    constexpr const char* kPreBoomParameterIds[] = {
+        "tube", "mech", "tube_on", "cutoff", "res", "lpf_on",
+        "amount", "phat", "comp_on", "volume", "mix", "master_on"
+    };
+
     juce::AudioParameterChoice* makeOnOff(const juce::String& id,
                                           const juce::String& name,
-                                          bool defaultValue)
+                                          bool defaultValue,
+                                          int versionHint)
     {
-        return new juce::AudioParameterChoice(id, name,
-                                              juce::StringArray { "Off", "On" },
-                                              defaultValue ? 1 : 0);
+        return new juce::AudioParameterChoice(
+            juce::ParameterID { id, versionHint }, name,
+            juce::StringArray { "Off", "On" },
+            defaultValue ? 1 : 0);
     }
 }
 
@@ -35,14 +51,17 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
       apvts(*this, nullptr, "parameters", 
            {
                 // Distortion parameters
-                std::make_unique<juce::AudioParameterFloat>("tube", "Tube", 0.0f, 1.0f, 0.0f),
-                std::make_unique<juce::AudioParameterFloat>("mech", "Mech", 0.0f, 1.0f, 0.0f),
-                std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("tube_on", "Distortion On", true)),
+                std::make_unique<juce::AudioParameterFloat>(
+                    juce::ParameterID { "tube", kLegacyParameterHint }, "Tube", 0.0f, 1.0f, 0.0f),
+                std::make_unique<juce::AudioParameterFloat>(
+                    juce::ParameterID { "mech", kLegacyParameterHint }, "Mech", 0.0f, 1.0f, 0.0f),
+                std::unique_ptr<juce::AudioParameterChoice>(
+                    makeOnOff("tube_on", "Distortion On", true, kLegacyParameterHint)),
                 
                 // Filter parameters
                 // The knob follows the original's cutoff curve (80 Hz .. 16 kHz).
                 std::make_unique<juce::AudioParameterFloat>(
-                    "cutoff", "Cutoff",
+                    juce::ParameterID { "cutoff", kLegacyParameterHint }, "Cutoff",
                     juce::NormalisableRange<float>(
                         CrushJoints::CutoffCurve::kMinHz, CrushJoints::CutoffCurve::kMaxHz,
                         [](float, float, float proportion) { return CrushJoints::CutoffCurve::toHz(proportion); },
@@ -60,23 +79,34 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
                             const auto number = lower.getFloatValue();
                             return lower.contains("k") ? number * 1000.0f : number;
                         })),
-                std::make_unique<juce::AudioParameterFloat>("res", "Resonance", 0.0f, 1.0f, 0.0f),
-                std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("lpf_on", "Filter On", false)),
+                std::make_unique<juce::AudioParameterFloat>(
+                    juce::ParameterID { "res", kLegacyParameterHint }, "Resonance", 0.0f, 1.0f, 0.0f),
+                std::unique_ptr<juce::AudioParameterChoice>(
+                    makeOnOff("lpf_on", "Filter On", false, kLegacyParameterHint)),
                 
                 // Compressor parameters
-                std::make_unique<juce::AudioParameterFloat>("amount", "Amount", 0.0f, 1.0f, 0.0f),
-                std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("phat", "Phat Mode", false)),
-                std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("boom", "Boom Mode", false)),
-                std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("comp_on", "Compressor On", true)),
+                std::make_unique<juce::AudioParameterFloat>(
+                    juce::ParameterID { "amount", kLegacyParameterHint }, "Amount", 0.0f, 1.0f, 0.0f),
+                std::unique_ptr<juce::AudioParameterChoice>(
+                    makeOnOff("phat", "Phat Mode", false, kLegacyParameterHint)),
+                std::unique_ptr<juce::AudioParameterChoice>(
+                    makeOnOff("boom", "Boom Mode", false, kV2ParameterHint)),
+                std::unique_ptr<juce::AudioParameterChoice>(
+                    makeOnOff("comp_on", "Compressor On", true, kLegacyParameterHint)),
                 
                 // Master parameters
-                std::make_unique<juce::AudioParameterFloat>("volume", "Volume", -24.0f, 12.0f, 0.0f),
-                std::make_unique<juce::AudioParameterFloat>("mix", "Mix", 0.0f, 1.0f, 1.0f),
-                std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("master_on", "Master On", true)),
+                std::make_unique<juce::AudioParameterFloat>(
+                    juce::ParameterID { "volume", kLegacyParameterHint }, "Volume", -24.0f, 12.0f, 0.0f),
+                std::make_unique<juce::AudioParameterFloat>(
+                    juce::ParameterID { "mix", kLegacyParameterHint }, "Mix", 0.0f, 1.0f, 1.0f),
+                std::unique_ptr<juce::AudioParameterChoice>(
+                    makeOnOff("master_on", "Master On", true, kLegacyParameterHint)),
 
                 // Gain staging
-                std::make_unique<juce::AudioParameterFloat>("input_trim", "Input", -24.0f, 24.0f, 0.0f),
-                std::unique_ptr<juce::AudioParameterChoice>(makeOnOff("gain_match", "Gain Match", false))
+                std::make_unique<juce::AudioParameterFloat>(
+                    juce::ParameterID { "input_trim", kV2ParameterHint }, "Input", -24.0f, 24.0f, 0.0f),
+                std::unique_ptr<juce::AudioParameterChoice>(
+                    makeOnOff("gain_match", "Gain Match", false, kV2ParameterHint))
            }),
       presets(userPresetFile)
 {
@@ -231,6 +261,17 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 
     const bool masterIsOn = isOn(masterOnParam);
 
+    // MIDI learn and mapped controllers still work while the plugin is
+    // bypassed, so a CC mapped to Master On can turn it back on.
+    for (const auto metadata : midiMessages)
+    {
+        const auto message = metadata.getMessage();
+
+        if (message.isController())
+            handleMidiCC(message.getControllerNumber(),
+                         static_cast<float>(message.getControllerValue()) / 127.0f);
+    }
+
     // Master off now bypasses at the very start: no trim, no effects, no
     // volume, no clipping.
     if (! masterIsOn)
@@ -263,15 +304,6 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                                ? static_cast<float>(std::sqrt(
                                      inputSumSquares / (buffer.getNumChannels() * numSamples)))
                                : 0.0f;
-
-    for (const auto metadata : midiMessages)
-    {
-        const auto message = metadata.getMessage();
-
-        if (message.isController())
-            handleMidiCC(message.getControllerNumber(),
-                         static_cast<float>(message.getControllerValue()) / 127.0f);
-    }
 
     // Push the current parameter values into the DSP modules.
     distortion.setTubeAmount(tubeParam->get());
@@ -443,12 +475,12 @@ void CrushJointsAudioProcessor::setChainOrder(const ChainOrder& order)
 //==============================================================================
 int CrushJointsAudioProcessor::getKnobDragMode() const noexcept
 {
-    return knobDragMode;
+    return knobDragMode.load();
 }
 
 void CrushJointsAudioProcessor::setKnobDragMode(int mode) noexcept
 {
-    knobDragMode = juce::jlimit(0, 1, mode);
+    knobDragMode.store(juce::jlimit(0, 1, mode));
     sendChangeMessage();
 }
 
@@ -472,6 +504,11 @@ void CrushJointsAudioProcessor::cancelMidiLearn()
 int CrushJointsAudioProcessor::getMidiLearnTarget() const noexcept
 {
     return midiLearnTarget.load();
+}
+
+int CrushJointsAudioProcessor::takeLastLearnedCC() noexcept
+{
+    return lastLearnedCC.exchange(-1);
 }
 
 int CrushJointsAudioProcessor::getMidiCCForParameter(const juce::String& parameterID) const noexcept
@@ -554,6 +591,7 @@ void CrushJointsAudioProcessor::handleMidiCC(int controller, float value)
     {
         mapMidiCC(learnTarget, controller);
         midiLearnTarget.store(-1);
+        lastLearnedCC.store(controller);
         midiMappingChanged.store(true);
     }
 
@@ -873,9 +911,10 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty("currentProgram", currentProgram.load(), nullptr);
-    state.setProperty("knobDragMode", knobDragMode, nullptr);
+    state.setProperty("knobDragMode", knobDragMode.load(), nullptr);
 
     juce::ValueTree abState("AB");
+    abState.setProperty("version", 2, nullptr);
     {
         const juce::ScopedLock lock(abLock);
 
@@ -885,10 +924,10 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 
         for (int i = 0; i < kNumParameters; ++i)
         {
-            const auto index = juce::String(i);
-            abState.setProperty("a" + index,
+            const auto id = parameterRefs[static_cast<size_t>(i)]->getParameterID();
+            abState.setProperty("a_" + id,
                                 static_cast<double>(abSlots[0].values[static_cast<size_t>(i)]), nullptr);
-            abState.setProperty("b" + index,
+            abState.setProperty("b_" + id,
                                 static_cast<double>(abSlots[1].values[static_cast<size_t>(i)]), nullptr);
         }
 
@@ -920,13 +959,15 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     state.appendChild(lockState, nullptr);
 
     juce::ValueTree midiState("MIDI");
+    midiState.setProperty("version", 2, nullptr);
 
     for (int i = 0; i < kNumParameters; ++i)
     {
         const int controller = midiCCForParameter[static_cast<size_t>(i)].load();
 
         if (controller >= 0)
-            midiState.setProperty("cc" + juce::String(i), controller, nullptr);
+            midiState.setProperty("cc_" + parameterRefs[static_cast<size_t>(i)]->getParameterID(),
+                                  controller, nullptr);
     }
 
     if (auto existing = state.getChildWithName("MIDI"); existing.isValid())
@@ -963,7 +1004,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
         return;
 
     currentProgram.store(static_cast<int>(state.getProperty("currentProgram", 0)));
-    knobDragMode = juce::jlimit(0, 1, static_cast<int>(state.getProperty("knobDragMode", 0)));
+    knobDragMode.store(juce::jlimit(0, 1, static_cast<int>(state.getProperty("knobDragMode", 0))));
 
     auto abState = state.getChildWithName("AB");
     auto lockState = state.getChildWithName("LOCKS");
@@ -1015,13 +1056,42 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
 
     if (midiState.isValid())
     {
-        for (int i = 0; i < kNumParameters; ++i)
-        {
-            const int controller = static_cast<int>(
-                midiState.getProperty("cc" + juce::String(i), -1));
+        const int midiVersion = static_cast<int>(midiState.getProperty("version", 1));
+        const bool preBoomState = abState.isValid()
+                                  && static_cast<int>(abState.getProperty("version", 1)) < 2
+                                  && abState.hasProperty("a11")
+                                  && ! abState.hasProperty("a12");
 
-            if (controller >= 0 && controller < 128)
-                mapMidiCC(i, controller);
+        if (midiVersion >= 2)
+        {
+            for (int i = 0; i < kNumParameters; ++i)
+            {
+                const int controller = static_cast<int>(
+                    midiState.getProperty(
+                        "cc_" + parameterRefs[static_cast<size_t>(i)]->getParameterID(), -1));
+
+                if (controller >= 0 && controller < 128)
+                    mapMidiCC(i, controller);
+            }
+        }
+        else
+        {
+            for (int position = 0; position < 15; ++position)
+            {
+                const int controller = static_cast<int>(
+                    midiState.getProperty("cc" + juce::String(position), -1));
+
+                if (controller < 0 || controller >= 128)
+                    continue;
+
+                const char* id = preBoomState && position < 12
+                                     ? kPreBoomParameterIds[position]
+                                     : kCurrentParameterIds[position];
+                const int parameterIndex = findParameterIndex(id);
+
+                if (parameterIndex >= 0)
+                    mapMidiCC(parameterIndex, controller);
+            }
         }
     }
 
@@ -1032,14 +1102,59 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
         {
             activeABSlot = juce::jlimit(0, 1, static_cast<int>(abState.getProperty("active", 0)));
 
+            const int abVersion = static_cast<int>(abState.getProperty("version", 1));
+            const bool idKeyed = abVersion >= 2;
+
+            int positionalCount = 0;
+            while (abState.hasProperty("a" + juce::String(positionalCount)))
+                ++positionalCount;
+
+            const bool preBoomState = ! idKeyed && positionalCount == 12;
+
             for (int i = 0; i < kNumParameters; ++i)
             {
-                const auto index = juce::String(i);
-                const auto defaultValue = static_cast<double>(parameterRefs[static_cast<size_t>(i)]->getValue());
-                abSlots[0].values[static_cast<size_t>(i)] = static_cast<float>(
-                    static_cast<double>(abState.getProperty("a" + index, defaultValue)));
-                abSlots[1].values[static_cast<size_t>(i)] = static_cast<float>(
-                    static_cast<double>(abState.getProperty("b" + index, defaultValue)));
+                const auto defaultValue = static_cast<double>(
+                    parameterRefs[static_cast<size_t>(i)]->getValue());
+                abSlots[0].values[static_cast<size_t>(i)] = static_cast<float>(defaultValue);
+                abSlots[1].values[static_cast<size_t>(i)] = static_cast<float>(defaultValue);
+            }
+
+            if (idKeyed)
+            {
+                for (int i = 0; i < kNumParameters; ++i)
+                {
+                    const auto id = parameterRefs[static_cast<size_t>(i)]->getParameterID();
+                    const auto defaultValue = static_cast<double>(
+                        abSlots[0].values[static_cast<size_t>(i)]);
+
+                    abSlots[0].values[static_cast<size_t>(i)] = static_cast<float>(
+                        static_cast<double>(abState.getProperty("a_" + id, defaultValue)));
+                    abSlots[1].values[static_cast<size_t>(i)] = static_cast<float>(
+                        static_cast<double>(abState.getProperty("b_" + id, defaultValue)));
+                }
+            }
+            else
+            {
+                const int count = juce::jmin(positionalCount, kNumParameters);
+
+                for (int position = 0; position < count; ++position)
+                {
+                    const int destination = preBoomState
+                                                ? findParameterIndex(kPreBoomParameterIds[position])
+                                                : position;
+
+                    if (destination < 0 || destination >= kNumParameters)
+                        continue;
+
+                    const auto index = juce::String(position);
+                    const auto defaultValue = static_cast<double>(
+                        abSlots[0].values[static_cast<size_t>(destination)]);
+
+                    abSlots[0].values[static_cast<size_t>(destination)] = static_cast<float>(
+                        static_cast<double>(abState.getProperty("a" + index, defaultValue)));
+                    abSlots[1].values[static_cast<size_t>(destination)] = static_cast<float>(
+                        static_cast<double>(abState.getProperty("b" + index, defaultValue)));
+                }
             }
 
             for (int i = 0; i < kNumStages; ++i)

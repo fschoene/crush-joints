@@ -519,6 +519,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
 CrushJointsAudioProcessorEditor::~CrushJointsAudioProcessorEditor()
 {
     stopTimer();
+    processorRef.cancelMidiLearn();
     processorRef.removeChangeListener(this);
     setLookAndFeel(nullptr);
 }
@@ -747,41 +748,46 @@ void CrushJointsAudioProcessorEditor::showKnobMenu(CrushJoints::KnobSlider& slid
 
     menu.addItem(5, "Clear All MIDI Mappings");
 
+    juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
+
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&slider),
-                       [this, parameterID](int result)
+                       [safeThis, parameterID](int result)
                        {
+                           if (safeThis == nullptr)
+                               return;
+
                            switch (result)
                            {
                                case 1:
-                                   processorRef.setKnobDragMode(0);
-                                   applyKnobDragMode();
+                                   safeThis->processorRef.setKnobDragMode(0);
+                                   safeThis->applyKnobDragMode();
                                    break;
 
                                case 2:
-                                   processorRef.setKnobDragMode(1);
-                                   applyKnobDragMode();
+                                   safeThis->processorRef.setKnobDragMode(1);
+                                   safeThis->applyKnobDragMode();
                                    break;
 
                                case 3:
-                                   processorRef.startMidiLearn(parameterID);
-                                   valueReadout.setText("MIDI learn: move a CC",
-                                                        juce::dontSendNotification);
+                                   safeThis->processorRef.startMidiLearn(parameterID);
+                                   safeThis->valueReadout.setText("MIDI learn: move a CC",
+                                                                  juce::dontSendNotification);
                                    break;
 
                                case 4:
-                                   processorRef.clearMidiMapping(parameterID);
-                                   valueReadout.setText("MIDI mapping cleared",
-                                                        juce::dontSendNotification);
+                                   safeThis->processorRef.clearMidiMapping(parameterID);
+                                   safeThis->valueReadout.setText("MIDI mapping cleared",
+                                                                  juce::dontSendNotification);
                                    break;
 
                                case 5:
-                                   processorRef.clearAllMidiMappings();
-                                   valueReadout.setText("All MIDI mappings cleared",
-                                                        juce::dontSendNotification);
+                                   safeThis->processorRef.clearAllMidiMappings();
+                                   safeThis->valueReadout.setText("All MIDI mappings cleared",
+                                                                  juce::dontSendNotification);
                                    break;
 
                                case 6:
-                                   processorRef.cancelMidiLearn();
+                                   safeThis->processorRef.cancelMidiLearn();
                                    break;
 
                                default:
@@ -912,8 +918,14 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
     copyABButton.setButtonText(activeSlot == 0 ? "A -> B" : "B -> A");
 
     deletePresetButton.setEnabled(processorRef.isUserPreset(currentProgram));
-    valueReadout.setText("Preset: " + processorRef.getProgramName(currentProgram),
-                         juce::dontSendNotification);
+    const int learnedCC = processorRef.takeLastLearnedCC();
+
+    if (learnedCC >= 0)
+        valueReadout.setText("MIDI learn: CC " + juce::String(learnedCC) + " assigned",
+                             juce::dontSendNotification);
+    else
+        valueReadout.setText("Preset: " + processorRef.getProgramName(currentProgram),
+                             juce::dontSendNotification);
 
     updateModuleVisuals();
 

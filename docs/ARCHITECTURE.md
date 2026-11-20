@@ -150,8 +150,8 @@ last. The order is stored per preset and per A/B snapshot.
 `CrushJointsAudioProcessor::processBlock`:
 
 1. Activates `ScopedNoDenormals`.
-2. If Master is off, updates the meters and returns immediately: trim, MIDI,
-   effects, volume and clipping are all bypassed.
+2. If Master is off, handles MIDI learn/mapped controllers, updates the meters
+   and returns immediately: trim, effects, volume and clipping are bypassed.
 3. Applies the global Input gain (both the wet chain and the dry side of Mix).
 4. Handles incoming MIDI CCs: learns a mapping when armed, otherwise applies the
    mapped CC to its parameter through an async update on the message thread.
@@ -255,10 +255,11 @@ Notes:
 - `currentProgram`,
 - `knobDragMode`,
 - a `CHAIN` child tree with the current stage order,
-- an `AB` child tree with both 15-value snapshots, their stage orders and the
-  active slot,
+- a versioned `AB` child tree with parameter-ID-keyed snapshots, their stage
+  orders and the active slot (positional v1/v2 states are migrated),
 - a `LOCKS` child tree with the seven randomize lock flags,
-- a `MIDI` child tree with the CC number assigned to each parameter.
+- a versioned `MIDI` child tree with the CC number assigned to each parameter
+  by ID.
 
 On restore the stored parameter values are authoritative; the program index is
 for display and is clamped if the user bank changed. Legacy state without an

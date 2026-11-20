@@ -3,6 +3,11 @@
 
 namespace CrushJoints
 {
+    namespace
+    {
+        constexpr int kNumChips = kNumStages + 1; // stages plus the fixed Master
+    }
+
     ChainStrip::ChainStrip()
     {
         setTooltip("Drag a stage to reorder it. Master is always last. "
@@ -45,7 +50,7 @@ namespace CrushJoints
         auto area = getLocalBounds().reduced(3);
         area.removeFromLeft(42); // "CHAIN" label
 
-        const int slotWidth = area.getWidth() / 5;
+        const int slotWidth = area.getWidth() / kNumChips;
         auto chip = area.withX(area.getX() + index * slotWidth)
                         .withWidth(slotWidth);
 
@@ -54,7 +59,7 @@ namespace CrushJoints
 
     int ChainStrip::chipAt(juce::Point<int> position) const
     {
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < kNumChips; ++i)
             if (chipBounds(i).contains(position))
                 return i;
 
@@ -75,10 +80,10 @@ namespace CrushJoints
         g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
         g.drawText("CHAIN", labelArea, juce::Justification::centredLeft, false);
 
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < kNumChips; ++i)
         {
             const auto chip = chipBounds(i).toFloat();
-            const bool isMaster = i == 4;
+            const bool isMaster = i == kNumStages;
             const bool isDragged = i == dragIndex;
             const bool isDropTarget = i == dropIndex && dragIndex >= 0 && dragIndex != dropIndex;
 
@@ -109,7 +114,7 @@ namespace CrushJoints
         dragIndex = chipAt(event.getPosition());
         dropIndex = dragIndex;
 
-        if (dragIndex == 4)
+        if (dragIndex == kNumStages)
             dragIndex = -1;
         else if (dragIndex >= 0)
             selectedIndex = dragIndex;
@@ -124,7 +129,7 @@ namespace CrushJoints
 
         const int target = chipAt(event.getPosition());
 
-        if (target >= 0 && target < 4)
+        if (target >= 0 && target < kNumStages)
         {
             dropIndex = target;
             repaint();
@@ -133,7 +138,7 @@ namespace CrushJoints
 
     void ChainStrip::mouseUp(const juce::MouseEvent&)
     {
-        if (dragIndex >= 0 && dropIndex >= 0 && dropIndex < 4 && dragIndex != dropIndex)
+        if (dragIndex >= 0 && dropIndex >= 0 && dropIndex < kNumStages && dragIndex != dropIndex)
         {
             ChainOrder reordered = order;
             const auto moved = reordered[static_cast<size_t>(dragIndex)];
@@ -154,6 +159,7 @@ namespace CrushJoints
             if (isValidChainOrder(reordered))
             {
                 order = reordered;
+                updateAccessibilityDescription();
 
                 if (onOrderChanged != nullptr)
                     onOrderChanged(order);
@@ -167,7 +173,7 @@ namespace CrushJoints
 
     void ChainStrip::mouseDoubleClick(const juce::MouseEvent& event)
     {
-        if (chipAt(event.getPosition()) == 4)
+        if (chipAt(event.getPosition()) == kNumStages)
             return;
 
         if (order != kDefaultChainOrder)

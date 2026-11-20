@@ -73,6 +73,84 @@ namespace
         checkClose(getValue(processor, "tube"), 0.2f, 1.0e-4f, "A retains its edit after copy");
     }
 
+    void testLegacyABMigration()
+    {
+        CrushJointsAudioProcessor processor;
+        processor.prepareToPlay(44100.0, 512);
+
+        // Take a current state, replace its A/B child with the pre-Boom
+        // positional layout (a0..a11) and restore it.
+        juce::MemoryBlock currentState;
+        processor.getStateInformation(currentState);
+
+        std::unique_ptr<juce::XmlElement> xml(
+            juce::AudioProcessor::getXmlFromBinary(currentState.getData(),
+                                                  static_cast<int>(currentState.getSize())));
+        check(xml != nullptr, "current state parses");
+
+        auto tree = juce::ValueTree::fromXml(*xml);
+        auto currentAB = tree.getChildWithName("AB");
+        check(currentAB.isValid(), "current state has an AB child");
+        tree.removeChild(currentAB, nullptr);
+
+        juce::ValueTree legacyAB("AB");
+        legacyAB.setProperty("active", 0, nullptr);
+
+        // Old order: tube, mech, tube_on, cutoff, res, lpf_on, amount, phat,
+        // comp_on, volume, mix, master_on.
+        const float oldValues[] = { 0.25f, 0.5f, 0.0f, 0.5f, 0.4f, 0.0f,
+                                    0.6f, 0.0f, 1.0f, 0.5f, 1.0f, 1.0f };
+
+        for (int i = 0; i < 12; ++i)
+        {
+            legacyAB.setProperty("a" + juce::String(i), oldValues[i], nullptr);
+            legacyAB.setProperty("b" + juce::String(i), oldValues[i], nullptr);
+        }
+
+        tree.appendChild(legacyAB, nullptr);
+
+        if (auto currentMidi = tree.getChildWithName("MIDI"); currentMidi.isValid())
+            tree.removeChild(currentMidi, nullptr);
+
+        juce::ValueTree legacyMidi("MIDI");
+        legacyMidi.setProperty("cc8", 42, nullptr); // old comp_on position
+        tree.appendChild(legacyMidi, nullptr);
+
+        juce::MemoryBlock legacyState;
+        juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), legacyState);
+        processor.setStateInformation(legacyState.getData(), static_cast<int>(legacyState.getSize()));
+
+        processor.setActiveABSlot(1);
+
+        checkClose(getValue(processor, "tube"), 0.25f, 1.0e-4f,
+                   "legacy A/B tube migrates");
+        checkClose(getValue(processor, "mech"), 0.5f, 1.0e-4f,
+                   "legacy A/B mech migrates");
+        checkClose(getValue(processor, "comp_on"), 1.0f, 0.0f,
+                   "legacy comp_on stays comp_on, not Boom");
+        checkClose(getValue(processor, "boom"), 0.0f, 0.0f,
+                   "legacy comp_on does not become Boom");
+        check(processor.getMidiCCForParameter("comp_on") == 42,
+              "legacy MIDI mapping follows the parameter, not the old index");
+        check(processor.getMidiCCForParameter("boom") == -1,
+              "legacy MIDI mapping does not land on Boom");
+    }
+
+    void testParameterVersionHints()
+    {
+        CrushJointsAudioProcessor processor;
+        auto* apvts = &processor.getAPVTS();
+
+        check(apvts->getParameter("tube")->getVersionHint() == 1,
+              "pre-v2 parameters use AU version hint 1");
+        check(apvts->getParameter("boom")->getVersionHint() == 2,
+              "Boom uses AU version hint 2");
+        check(apvts->getParameter("input_trim")->getVersionHint() == 2,
+              "Input gain uses AU version hint 2");
+        check(apvts->getParameter("gain_match")->getVersionHint() == 2,
+              "Gain Match uses AU version hint 2");
+    }
+
     void testProgramsAndState()
     {
         CrushJointsAudioProcessor processor;
@@ -951,6 +1029,8 @@ int main()
     renderEditorSnapshot();
 
     testABComparison();
+    testLegacyABMigration();
+    testParameterVersionHints();
     testProgramsAndState();
     testProcessorDspWiring();
     testMeters();

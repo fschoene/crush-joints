@@ -25,9 +25,8 @@ namespace CrushJoints
         unity gain and an empty envelope.
 
         The original CrushJoints Phat design (low shelf plus a heavy parallel
-        compressor, blended in with Amount) is kept as an optional "Boom" stage
-        behind the compressor. It is not wired to a parameter or to the editor
-        yet (see docs/ROADMAP.md, Version 2).
+        compressor, blended in with Amount) is kept as the "Boom" stage behind
+        the compressor and is exposed through the boom parameter.
     */
     class Compressor
     {
@@ -44,7 +43,7 @@ namespace CrushJoints
         void setPhatMode(bool on);
         void setCompressorOn(bool on);
 
-        // Optional extra stage, off by default and not exposed in the plugin.
+        // Extra stage behind the compressor, controlled by the boom parameter.
         void setBoomMode(bool on);
 
         // Gain applied to the most recent sample, in dB (includes makeup).

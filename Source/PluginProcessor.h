@@ -62,6 +62,7 @@ public:
     void startMidiLearn(const juce::String& parameterID);
     void cancelMidiLearn();
     int getMidiLearnTarget() const noexcept;
+    int takeLastLearnedCC() noexcept;
     int getMidiCCForParameter(const juce::String& parameterID) const noexcept;
     void clearMidiMapping(const juce::String& parameterID);
     void clearAllMidiMappings();
@@ -205,7 +206,8 @@ private:
     std::array<std::atomic<bool>, kNumParameters> midiPending {};
     std::atomic<int> midiLearnTarget { -1 };
     std::atomic<bool> midiMappingChanged { false };
-    int knobDragMode = 0;
+    std::atomic<int> lastLearnedCC { -1 };
+    std::atomic<int> knobDragMode { 0 };
 
     float gainMatchCurrent = 1.0f;
     std::atomic<float> gainMatchDb { 0.0f };
