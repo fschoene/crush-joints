@@ -918,14 +918,23 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
     copyABButton.setButtonText(activeSlot == 0 ? "A -> B" : "B -> A");
 
     deletePresetButton.setEnabled(processorRef.isUserPreset(currentProgram));
-    const int learnedCC = processorRef.takeLastLearnedCC();
-
-    if (learnedCC >= 0)
-        valueReadout.setText("MIDI learn: CC " + juce::String(learnedCC) + " assigned",
-                             juce::dontSendNotification);
+    if (processorRef.getMidiLearnTarget() >= 0)
+    {
+        // Keep the armed hint visible across the change broadcasts caused by
+        // startMidiLearn and unrelated parameter updates.
+        valueReadout.setText("MIDI learn: move a CC", juce::dontSendNotification);
+    }
     else
-        valueReadout.setText("Preset: " + processorRef.getProgramName(currentProgram),
-                             juce::dontSendNotification);
+    {
+        const int learnedCC = processorRef.takeLastLearnedCC();
+
+        if (learnedCC >= 0)
+            valueReadout.setText("MIDI learn: CC " + juce::String(learnedCC) + " assigned",
+                                 juce::dontSendNotification);
+        else
+            valueReadout.setText("Preset: " + processorRef.getProgramName(currentProgram),
+                                 juce::dontSendNotification);
+    }
 
     updateModuleVisuals();
 
