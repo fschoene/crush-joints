@@ -614,7 +614,7 @@ CrushJoints::PresetCategory CrushJointsAudioProcessor::getPresetCategory(int pro
 
 int CrushJointsAudioProcessor::getCurrentProgram()
 {
-    return currentProgram;
+    return currentProgram.load();
 }
 
 void CrushJointsAudioProcessor::setCurrentProgram(int index)
@@ -623,7 +623,7 @@ void CrushJointsAudioProcessor::setCurrentProgram(int index)
         return;
 
     applyPreset(presets.getPreset(index));
-    currentProgram = index;
+    currentProgram.store(index);
     storeCurrentParametersInSlot(getActiveABSlot());
 
     updateHostDisplay();
@@ -660,7 +660,7 @@ int CrushJointsAudioProcessor::saveUserPreset(const juce::String& name)
     if (index < 0)
         return -1;
 
-    currentProgram = index;
+    currentProgram.store(index);
     storeCurrentParametersInSlot(getActiveABSlot());
 
     updateHostDisplay();
@@ -673,22 +673,23 @@ bool CrushJointsAudioProcessor::deleteUserPreset(int programIndex)
     if (! presets.isUserPreset(programIndex))
         return false;
 
-    const bool wasCurrent = programIndex == currentProgram;
-    const bool wasBeforeCurrent = programIndex < currentProgram;
+    const int current = currentProgram.load();
+    const bool wasCurrent = programIndex == current;
+    const bool wasBeforeCurrent = programIndex < current;
 
     if (! presets.deleteUserPreset(programIndex))
         return false;
 
     if (wasCurrent)
     {
-        currentProgram = juce::jlimit(0, juce::jmax(0, getNumPrograms() - 1),
-                                     programIndex > 0 ? programIndex - 1 : 0);
-        applyPreset(presets.getPreset(currentProgram));
+        currentProgram.store(juce::jlimit(0, juce::jmax(0, getNumPrograms() - 1),
+                                          programIndex > 0 ? programIndex - 1 : 0));
+        applyPreset(presets.getPreset(currentProgram.load()));
         storeCurrentParametersInSlot(getActiveABSlot());
     }
     else if (wasBeforeCurrent)
     {
-        --currentProgram;
+        currentProgram.fetch_sub(1);
     }
 
     updateHostDisplay();
@@ -871,7 +872,7 @@ CrushJoints::Preset CrushJointsAudioProcessor::captureAsPreset(const juce::Strin
 void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
-    state.setProperty("currentProgram", currentProgram, nullptr);
+    state.setProperty("currentProgram", currentProgram.load(), nullptr);
     state.setProperty("knobDragMode", knobDragMode, nullptr);
 
     juce::ValueTree abState("AB");
@@ -958,10 +959,10 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
 
     auto state = juce::ValueTree::fromXml(*xmlState);
 
-    if (! state.isValid())
+    if (! state.isValid() || ! state.hasType(apvts.state.getType()))
         return;
 
-    currentProgram = static_cast<int>(state.getProperty("currentProgram", 0));
+    currentProgram.store(static_cast<int>(state.getProperty("currentProgram", 0)));
     knobDragMode = juce::jlimit(0, 1, static_cast<int>(state.getProperty("knobDragMode", 0)));
 
     auto abState = state.getChildWithName("AB");
@@ -1081,7 +1082,8 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
             lockState.isValid() && static_cast<bool>(lockState.getProperty(propertyName, false)));
     }
 
-    currentProgram = juce::jlimit(0, juce::jmax(0, getNumPrograms() - 1), currentProgram);
+    currentProgram.store(juce::jlimit(0, juce::jmax(0, getNumPrograms() - 1),
+                                      currentProgram.load()));
 
     // The host already owns the state it just restored. Notifying it here can
     // make it re-read parameters from the edit controller before that

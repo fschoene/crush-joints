@@ -788,6 +788,11 @@ namespace
         const auto tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
                                   .getNonexistentChildFile("CrushJointsPresetsTest", ".xml");
 
+       #if JUCE_MAC
+        check(CrushJoints::Presets::getDefaultUserPresetFile().getFullPathName().contains("Application Support"),
+              "default user preset file is in Application Support on macOS");
+       #endif
+
         {
             CrushJoints::Presets presets(tempFile);
             presets.initPresets();
@@ -900,8 +905,65 @@ namespace
             auto invalid = custom;
             invalid.name = "   ";
             check(presets.saveUserPreset(invalid) == -1, "empty preset name is rejected");
+
+            auto factoryName = custom;
+            factoryName.name = "Annihilate";
+            check(presets.saveUserPreset(factoryName) == -1,
+                  "user presets cannot shadow a factory name");
+
             check(! presets.deleteUserPreset(0), "factory presets cannot be deleted");
             check(! presets.renameUserPreset(0, "Nope"), "factory presets cannot be renamed");
+        }
+
+        // Malformed and untrusted preset files must not reach the DSP.
+        {
+            const auto invalidFile = tempFile.getSiblingFile("CrushJointsInvalidPresets.xml");
+
+            invalidFile.replaceWithText(R"(<?xml version="1.0"?>
+<CRUSHJOINTS_PRESETS version="1">
+  <PRESET name="Bad" tube="nan" mech="inf" cutoff="inf" res="nan"
+          amount="nan" volume="nan" mix="nan"/>
+</CRUSHJOINTS_PRESETS>)");
+
+            CrushJoints::Presets invalidPresets(invalidFile);
+            invalidPresets.initPresets();
+            check(invalidPresets.getNumUserPresets() == 1, "finite fallback still loads the preset");
+            const auto bad = invalidPresets.getPreset(32);
+            check(std::isfinite(bad.tube), "NaN tube is replaced");
+            check(std::isfinite(bad.cutoff), "infinite cutoff is replaced");
+            check(std::isfinite(bad.volume), "NaN volume is replaced");
+            checkClose(bad.tube, 0.0f, 1.0e-6f, "NaN tube falls back to its default");
+            checkClose(bad.cutoff, 16000.0f, 1.0e-3f, "infinite cutoff falls back to the open default");
+            checkClose(bad.mix, 1.0f, 1.0e-6f, "NaN mix falls back to 100% wet");
+
+            invalidFile.replaceWithText(R"(<?xml version="1.0"?>
+<!DOCTYPE CRUSHJOINTS_PRESETS SYSTEM "file:///etc/passwd">
+<CRUSHJOINTS_PRESETS version="1"><PRESET name="DTD"/></CRUSHJOINTS_PRESETS>)");
+
+            CrushJoints::Presets dtdPresets(invalidFile);
+            dtdPresets.initPresets();
+            check(dtdPresets.getNumUserPresets() == 0, "preset files with a DTD are rejected");
+
+            invalidFile.replaceWithText(R"(<?xml version="1.0"?>
+<CRUSHJOINTS_PRESETS version="2"><PRESET name="Future"/></CRUSHJOINTS_PRESETS>)");
+
+            CrushJoints::Presets futurePresets(invalidFile);
+            futurePresets.initPresets();
+            check(futurePresets.getNumUserPresets() == 0, "unknown preset versions are rejected");
+
+            {
+                juce::FileOutputStream out(invalidFile);
+                std::vector<char> oversized(2 * 1024 * 1024 + 1, 'x');
+                check(out.openedOk(), "oversized preset fixture opens");
+                out.write(oversized.data(), oversized.size());
+                out.flush();
+            }
+
+            CrushJoints::Presets oversizedPresets(invalidFile);
+            oversizedPresets.initPresets();
+            check(oversizedPresets.getNumUserPresets() == 0, "oversized preset files are ignored");
+
+            invalidFile.deleteFile();
         }
 
         // Re-open the same bank to verify XML persistence.
