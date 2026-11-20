@@ -125,11 +125,15 @@ public:
     };
 
     /** Randomises the continuous parameters that are not locked. Module
-        on/off and Phat switches are intentionally left unchanged. */
+        on/off and Phat switches are intentionally left unchanged. Safe ranges
+        and joint limits are used unless YOLO mode is enabled. */
     void randomizeUnlockedParameters();
 
     bool isParameterLocked(int index) const;
     void setParameterLocked(int index, bool locked);
+
+    bool isYoloRandomizeEnabled() const noexcept;
+    void setYoloRandomizeEnabled(bool enabled) noexcept;
 
     //==============================================================================
     // Parameters
@@ -207,6 +211,7 @@ private:
     std::atomic<bool> midiMappingChanged { false };
     std::atomic<int> lastLearnedCC { -1 };
     std::atomic<int> knobDragMode { 0 };
+    std::atomic<bool> yoloRandomize { false };
 
     float gainMatchCurrent = 1.0f;
     std::atomic<float> gainMatchDb { 0.0f };

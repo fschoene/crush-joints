@@ -20,6 +20,24 @@ namespace
     constexpr int kLegacyParameterHint = 1;
     constexpr int kV2ParameterHint = 2;
 
+    // Safe Randomize ranges. These deliberately stop short of the full
+    // parameter ranges: the corners are available through YOLO mode, but the
+    // default randomizer should stay musical and monitor-safe.
+    constexpr float kRandomizeMaxDistortion = 0.75f;
+    constexpr float kRandomizeMaxCombinedDrive = 1.0f;
+    constexpr float kRandomizeHighDrive = 0.80f;
+    constexpr float kRandomizeCutoffMin = 0.20f;
+    constexpr float kRandomizeCutoffMax = 0.95f;
+    constexpr float kRandomizeLowCutoff = 0.40f;
+    constexpr float kRandomizeMaxResonance = 0.60f;
+    constexpr float kRandomizeMaxResonanceAtLowCutoff = 0.35f;
+    constexpr float kRandomizeMinAmount = 0.05f;
+    constexpr float kRandomizeMaxAmount = 0.75f;
+    constexpr float kRandomizeMaxAmountAtHighDrive = 0.60f;
+    constexpr float kRandomizeMinMix = 0.50f;
+    constexpr float kRandomizeMinVolumeDb = -6.0f;
+    constexpr float kRandomizeMaxVolumeDb = 0.0f;
+
     constexpr const char* kCurrentParameterIds[] = {
         "tube", "mech", "tube_on", "cutoff", "res", "lpf_on",
         "amount", "phat", "comp_on", "volume", "mix", "master_on",
@@ -826,34 +844,146 @@ void CrushJointsAudioProcessor::randomizeUnlockedParameters()
 {
     juce::Random random;
 
-    auto randomiseNormally = [&](int index, juce::RangedAudioParameter* parameter)
+    auto randomBetween = [&random](float low, float high)
     {
-        if (! isParameterLocked(index))
-            parameter->setValueNotifyingHost(random.nextFloat());
+        return low + (high - low) * random.nextFloat();
     };
 
-    randomiseNormally(lockableTube, tubeParam);
-    randomiseNormally(lockableMech, mechParam);
-
-    if (! isParameterLocked(lockableCutoff))
+    auto write = [this](int index, juce::RangedAudioParameter* parameter, float normalised)
     {
-        // Random knob position, avoiding the very bottom where the filter is nearly closed.
-        cutoffParam->setValueNotifyingHost(0.15f + 0.85f * random.nextFloat());
+        if (! isParameterLocked(index))
+            parameter->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, normalised));
+    };
+
+    if (yoloRandomize.load())
+    {
+        // YOLO mode: the original full-range behaviour, including the corners
+        // that safe mode avoids.
+        write(lockableTube, tubeParam, random.nextFloat());
+        write(lockableMech, mechParam, random.nextFloat());
+        write(lockableCutoff, cutoffParam, randomBetween(0.15f, 1.0f));
+        write(lockableRes, resParam, random.nextFloat());
+        write(lockableAmount, amountParam, random.nextFloat());
+        write(lockableVolume, volumeParam,
+              volumeParam->convertTo0to1(randomBetween(-12.0f, 6.0f)));
+        write(lockableMix, mixParam, random.nextFloat());
+
+        // tube_on, lpf_on, phat, comp_on and master_on are deliberately not
+        // randomised: flipping a module off would often produce silence.
+        return;
     }
 
-    randomiseNormally(lockableRes, resParam);
-    randomiseNormally(lockableAmount, amountParam);
+    // Safe mode: keep every value inside a musical range and avoid the
+    // combinations that are harsh or dangerous to monitor.
+    float tube = randomBetween(0.0f, kRandomizeMaxDistortion);
+    float mech = randomBetween(0.0f, kRandomizeMaxDistortion);
+    float cutoff = randomBetween(kRandomizeCutoffMin, kRandomizeCutoffMax);
+    float res = randomBetween(0.0f, kRandomizeMaxResonance);
+    float amount = randomBetween(kRandomizeMinAmount, kRandomizeMaxAmount);
+    float mix = randomBetween(kRandomizeMinMix, 1.0f);
+    const float volumeDb = randomBetween(kRandomizeMinVolumeDb, kRandomizeMaxVolumeDb);
 
-    if (! isParameterLocked(lockableVolume))
+    // Locked parameters keep their current values, and the joint limits below
+    // must see those real values.
+    const auto current = [](juce::RangedAudioParameter* parameter)
     {
-        const float volumeDb = random.nextFloat() * 18.0f - 12.0f; // -12 .. +6 dB
-        volumeParam->setValueNotifyingHost(volumeParam->convertTo0to1(volumeDb));
+        return parameter->getValue();
+    };
+
+    if (isParameterLocked(lockableTube))
+        tube = current(tubeParam);
+    if (isParameterLocked(lockableMech))
+        mech = current(mechParam);
+    if (isParameterLocked(lockableCutoff))
+        cutoff = current(cutoffParam);
+    if (isParameterLocked(lockableRes))
+        res = current(resParam);
+    if (isParameterLocked(lockableAmount))
+        amount = current(amountParam);
+
+    // Distortion: cap the sum of the two waveshapers. If one is locked, the
+    // other gives way; if both are locked, the user's values win.
+    if (tube + mech > kRandomizeMaxCombinedDrive)
+    {
+        const bool tubeUnlocked = ! isParameterLocked(lockableTube);
+        const bool mechUnlocked = ! isParameterLocked(lockableMech);
+
+        if (tubeUnlocked && mechUnlocked)
+        {
+            const float scale = kRandomizeMaxCombinedDrive / (tube + mech);
+            tube *= scale;
+            mech *= scale;
+        }
+        else if (tubeUnlocked)
+        {
+            tube = juce::jmax(0.0f, kRandomizeMaxCombinedDrive - mech);
+        }
+        else if (mechUnlocked)
+        {
+            mech = juce::jmax(0.0f, kRandomizeMaxCombinedDrive - tube);
+        }
     }
 
-    randomiseNormally(lockableMix, mixParam);
+    // Filter: high resonance is only safe above a certain cutoff.
+    if (cutoff < kRandomizeLowCutoff && res > kRandomizeMaxResonanceAtLowCutoff)
+    {
+        if (! isParameterLocked(lockableRes))
+            res = kRandomizeMaxResonanceAtLowCutoff;
+        else if (! isParameterLocked(lockableCutoff))
+            cutoff = kRandomizeLowCutoff;
+    }
 
-    // tube_on, lpf_on, phat, comp_on and master_on are deliberately not
-    // randomised: flipping a module off would often produce silence.
+    // Compression: do not stack the heaviest drive with the heaviest squash.
+    const float drive = tube + mech;
+
+    if (drive > kRandomizeHighDrive && amount > kRandomizeMaxAmountAtHighDrive)
+    {
+        if (! isParameterLocked(lockableAmount))
+        {
+            amount = kRandomizeMaxAmountAtHighDrive;
+        }
+        else
+        {
+            const bool tubeUnlocked = ! isParameterLocked(lockableTube);
+            const bool mechUnlocked = ! isParameterLocked(lockableMech);
+
+            if (tubeUnlocked && mechUnlocked)
+            {
+                const float scale = kRandomizeHighDrive / drive;
+                tube *= scale;
+                mech *= scale;
+            }
+            else if (tubeUnlocked)
+            {
+                tube = juce::jmax(0.0f, kRandomizeHighDrive - mech);
+            }
+            else if (mechUnlocked)
+            {
+                mech = juce::jmax(0.0f, kRandomizeHighDrive - tube);
+            }
+        }
+    }
+
+    write(lockableTube, tubeParam, tube);
+    write(lockableMech, mechParam, mech);
+    write(lockableCutoff, cutoffParam, cutoff);
+    write(lockableRes, resParam, res);
+    write(lockableAmount, amountParam, amount);
+    write(lockableVolume, volumeParam, volumeParam->convertTo0to1(volumeDb));
+    write(lockableMix, mixParam, mix);
+
+    // tube_on, lpf_on, phat, comp_on and master_on stay unchanged in both modes.
+}
+
+bool CrushJointsAudioProcessor::isYoloRandomizeEnabled() const noexcept
+{
+    return yoloRandomize.load();
+}
+
+void CrushJointsAudioProcessor::setYoloRandomizeEnabled(bool enabled) noexcept
+{
+    yoloRandomize.store(enabled);
+    sendChangeMessage();
 }
 
 //==============================================================================
@@ -940,6 +1070,7 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     auto state = apvts.copyState();
     state.setProperty("currentProgram", currentProgram.load(), nullptr);
     state.setProperty("knobDragMode", knobDragMode.load(), nullptr);
+    state.setProperty("yoloRandomize", yoloRandomize.load() ? 1 : 0, nullptr);
 
     juce::ValueTree abState("AB");
     abState.setProperty("version", 2, nullptr);
@@ -1033,6 +1164,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
 
     currentProgram.store(static_cast<int>(state.getProperty("currentProgram", 0)));
     knobDragMode.store(juce::jlimit(0, 1, static_cast<int>(state.getProperty("knobDragMode", 0))));
+    yoloRandomize.store(static_cast<int>(state.getProperty("yoloRandomize", 0)) != 0);
 
     auto abState = state.getChildWithName("AB");
     auto lockState = state.getChildWithName("LOCKS");
@@ -1043,6 +1175,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     // editor state are re-attached on every save.
     state.removeProperty("currentProgram", nullptr);
     state.removeProperty("knobDragMode", nullptr);
+    state.removeProperty("yoloRandomize", nullptr);
 
     if (abState.isValid())
         state.removeChild(abState, nullptr);

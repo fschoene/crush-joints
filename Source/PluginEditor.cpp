@@ -119,8 +119,26 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     addToContent(deletePresetButton);
 
     randomizeButton.setButtonText("Randomize");
-    randomizeButton.setTooltip("Randomise all unlocked continuous parameters");
-    randomizeButton.onClick = [this] { processorRef.randomizeUnlockedParameters(); };
+    randomizeButton.setTooltip("Randomise all unlocked continuous parameters "
+                               "(right-click for YOLO mode)");
+    randomizeButton.onRandomize = [this] { processorRef.randomizeUnlockedParameters(); };
+    randomizeButton.onShowOptions = [this]
+    {
+        juce::PopupMenu menu;
+        menu.addSectionHeader("Randomize");
+        menu.addItem(1, "YOLO mode (no guardrails, may be loud)", true,
+                     processorRef.isYoloRandomizeEnabled());
+
+        juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
+
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&randomizeButton),
+                           [safeThis](int result)
+                           {
+                               if (result == 1 && safeThis != nullptr)
+                                   safeThis->processorRef.setYoloRandomizeEnabled(
+                                       ! safeThis->processorRef.isYoloRandomizeEnabled());
+                           });
+    };
     addToContent(randomizeButton);
 
     // ---- Value readout -------------------------------------------------------
@@ -412,7 +430,9 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     configureAccessibility(presetBox, "Preset", "Select a factory or user preset");
     configureAccessibility(savePresetButton, "Save preset", "Save the current settings as a user preset");
     configureAccessibility(deletePresetButton, "Delete preset", "Delete the selected user preset");
-    configureAccessibility(randomizeButton, "Randomize", "Randomise all unlocked continuous parameters");
+    configureAccessibility(randomizeButton, "Randomize",
+                           "Randomise all unlocked continuous parameters",
+                           "Right-click or Shift+Space for YOLO mode, which removes the safe ranges.");
     configureAccessibility(chainStrip, "Effect chain order",
                            "Order of Mech, Filter, Tube and Compressor; Master is fixed last",
                            "Left and right select a stage, up and down move it. Double-click resets the original order.");
@@ -941,6 +961,19 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
             valueReadout.setText("Preset: " + processorRef.getProgramName(currentProgram),
                                  juce::dontSendNotification);
     }
+
+    const bool yoloRandomize = processorRef.isYoloRandomizeEnabled();
+
+    randomizeButton.setTooltip(
+        yoloRandomize
+            ? "Randomise all unlocked parameters in YOLO mode (right-click to change)"
+            : "Randomise all unlocked continuous parameters in safe ranges "
+              "(right-click for YOLO mode)");
+    randomizeButton.setDescription(
+        yoloRandomize
+            ? "YOLO mode is on: randomise without safe ranges"
+            : "Randomise all unlocked continuous parameters in safe ranges");
+    randomizeButton.setToggleState(yoloRandomize, juce::dontSendNotification);
 
     updateModuleVisuals();
 

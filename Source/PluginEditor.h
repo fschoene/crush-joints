@@ -7,9 +7,11 @@
 #include "GUI/LevelMeter.h"
 #include "GUI/KnobSlider.h"
 #include "GUI/ChainStrip.h"
+#include "GUI/RandomizeButton.h"
 
 using CrushJointsLookAndFeel = CrushJoints::CrushJointsLookAndFeel;
 using LockButton = CrushJoints::LockButton;
+using RandomizeButton = CrushJoints::RandomizeButton;
 
 //==============================================================================
 class CrushJointsAudioProcessorEditor : public juce::AudioProcessorEditor,
@@ -61,7 +63,7 @@ private:
     juce::ComboBox presetBox;
     juce::TextButton savePresetButton;
     juce::TextButton deletePresetButton;
-    juce::TextButton randomizeButton;
+    CrushJoints::RandomizeButton randomizeButton;
 
     juce::Label valueReadout;
     CrushJoints::ChainStrip chainStrip;

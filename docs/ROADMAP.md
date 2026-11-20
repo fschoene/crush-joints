@@ -164,7 +164,9 @@ Starts after the v1 release work. Initial scope:
       the processor.
 - [x] Right-click knob menu with Linear/Circular drag and MIDI Learn.
 - [x] Keyboard navigation and accessibility labels.
-- [ ] Optional "intelligent" Randomize constraints to avoid extreme settings.
+- [x] Safe Randomize by default: musical ranges and joint limits avoid harsh or
+      dangerously loud combinations. Right-clicking Randomize toggles the
+      original unconstrained YOLO mode.
 - [x] Gain staging: a global input gain and an optional automatic gain match
       (see below).
 - [x] Modular effect order: freely reorder Mech, Filter, Tube and Compressor,

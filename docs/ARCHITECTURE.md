@@ -253,6 +253,7 @@ Notes:
 
 - `currentProgram`,
 - `knobDragMode`,
+- `yoloRandomize`,
 - a `CHAIN` child tree with the current stage order,
 - a versioned `AB` child tree with parameter-ID-keyed snapshots, their stage
   orders and the active slot (positional v1/v2 states are migrated),
@@ -298,7 +299,12 @@ Native JUCE component with an 860×440 design resolution:
 - All controls use `SliderAttachment`/`ButtonAttachment`, so changes are
   reflected immediately and are host-automation safe.
 - Randomize changes only continuous parameters, skips switches and respects
-  locks.
+  locks. By default it uses safe ranges and joint limits (combined distortion,
+  low-cutoff resonance, amount at high drive) and keeps Mix and Volume in a
+  monitor-safe window. Right-clicking the button (or Shift+Space) opens the YOLO
+  option, which restores the original full-range behaviour without those
+  limits. The mode is stored with the plugin state and the button is highlighted
+  while it is on.
 - The editor listens to processor broadcasts, so host program changes and
   saved/deleted presets refresh the combo.
 - The window scales from 80 % to 150 % with a fixed 860:440 aspect ratio; a

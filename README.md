@@ -19,7 +19,7 @@ In this regard it is featuring:
 - Tube and Mech distortion dials
 - 12 dB/octave low-pass filter with resonance (Q 1–7)
 - One-knob compressor with Phat mode
-- A "Randomize" button
+- Safe Randomize (right-click for the unconstrained YOLO mode)
 - Master volume and mix controls
 - The 20 presets of the original
 

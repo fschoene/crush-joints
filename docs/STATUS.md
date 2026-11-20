@@ -50,7 +50,7 @@ build/CrushJointsProcessorTests_artefacts/Release/CrushJointsProcessorTests
 | User presets | ✅ working | save, overwrite, delete; XML in user app data |
 | Program API | ✅ working | real current program, host names and renames |
 | A/B comparison | ✅ working | processor snapshots; A/B and copy in the editor |
-| GUI shell | ⚠️ partial | labels, theme, readout, reset, locks, resizing, bypass dimming, gain staging, meters, knob modes/MIDI Learn, CHAIN strip, tab order, focus rings and accessibility labels; full screen-reader validation is still pending |
+| GUI shell | ⚠️ partial | labels, theme, readout, reset, locks, resizing, bypass dimming, gain staging, meters, knob modes/MIDI Learn, safe Randomize with YOLO mode, CHAIN strip, tab order, focus rings and accessibility labels; full screen-reader validation is still pending |
 | Host validation | ✅ Reaper + validators | pluginval and auval pass; Reaper manual pass covers automation, presets, reload, A/B and bypass. Logic not installed |
 
 ## 3. Tests and validation
@@ -70,7 +70,8 @@ recorded original behaviour (static curve, dynamics, stereo link, bypass,
 switch-on), master clipping/bypass/mix/smoothing and the preset bank
 including the legacy conversion. `CrushJointsProcessorTests` covers A/B
 switching and copying, bus layouts, programs, state round-trip, user presets,
-randomize locks, the signal-chain order, the input/output meters with clip
+randomize locks plus the safe and YOLO ranges, the signal-chain order, the
+input/output meters with clip
 indicators, gain staging, MIDI learn mapping/state, the knob drag mode and
 custom stage orders.
 
@@ -142,8 +143,9 @@ Ordered roughly by impact. "Measured" items come from
    knob menu, keyboard navigation/focus rings and accessibility labels are
    implemented. Full screen-reader validation is still manual, and the theme is
    CamelCrusher-inspired rather than pixel-exact.
-4. **Randomize can produce extreme settings.** It respects locks and leaves
-   switches alone, but can set several parameters to their extremes at once.
+4. **Randomize is safe by default.** The default ranges and joint limits
+   deliberately avoid extreme settings; right-click the Randomize button to
+   enable YOLO mode with the original unconstrained behaviour.
 5. **Master volume range is wider than the original (deliberate).** The plugin
    keeps −60…+12 dB; the original is −∞…0 dB with `gain = knob^2.737`. The 20
    factory presets are converted with that law and stay inside the range. Mix

@@ -1024,6 +1024,85 @@ namespace
               "locked state survives state restore");
         check(! processor.isParameterLocked(CrushJointsAudioProcessor::lockableCutoff),
               "unlocked state survives state restore");
+
+        // Safe randomize keeps every value inside its musical range and avoids
+        // the harshest combinations.
+        for (int i = 0; i < CrushJointsAudioProcessor::numLockableParameters; ++i)
+            processor.setParameterLocked(i, false);
+
+        const auto normalised = [&processor](const char* id)
+        {
+            return getParam(processor, id)->getValue();
+        };
+
+        for (int i = 0; i < 200; ++i)
+        {
+            processor.randomizeUnlockedParameters();
+
+            const float tube = getValue(processor, "tube");
+            const float mech = getValue(processor, "mech");
+            const float cutoff = normalised("cutoff");
+            const float res = getValue(processor, "res");
+            const float amount = getValue(processor, "amount");
+            const float volume = getValue(processor, "volume");
+            const float mix = getValue(processor, "mix");
+
+            check(tube <= 0.75f + 1.0e-4f, "safe tube range");
+            check(mech <= 0.75f + 1.0e-4f, "safe mech range");
+            check(tube + mech <= 1.0f + 1.0e-4f, "safe combined drive");
+            check(cutoff >= 0.20f - 1.0e-4f && cutoff <= 0.95f + 1.0e-4f,
+                  "safe cutoff range");
+            check(res <= 0.60f + 1.0e-4f, "safe resonance range");
+
+            if (cutoff < 0.40f - 1.0e-4f)
+                check(res <= 0.35f + 1.0e-4f, "safe resonance at low cutoff");
+
+            check(amount >= 0.05f - 1.0e-4f && amount <= 0.75f + 1.0e-4f,
+                  "safe amount range");
+
+            if (tube + mech > 0.80f + 1.0e-4f)
+                check(amount <= 0.60f + 1.0e-4f, "safe amount at high drive");
+
+            check(mix >= 0.50f - 1.0e-4f, "safe mix range");
+            check(volume >= -6.0f - 1.0e-3f && volume <= 0.0f + 1.0e-3f,
+                  "safe volume range");
+        }
+
+        // YOLO mode is opt-in and restores the original full ranges.
+        check(! processor.isYoloRandomizeEnabled(), "YOLO mode defaults off");
+        processor.setYoloRandomizeEnabled(true);
+        check(processor.isYoloRandomizeEnabled(), "YOLO mode can be enabled");
+
+        bool sawFullRange = false;
+
+        for (int i = 0; i < 200 && ! sawFullRange; ++i)
+        {
+            processor.randomizeUnlockedParameters();
+            sawFullRange = getValue(processor, "tube") > 0.80f
+                           || normalised("cutoff") < 0.20f
+                           || getValue(processor, "volume") > 0.0f;
+        }
+
+        check(sawFullRange, "YOLO mode uses the unconstrained ranges");
+
+        processor.setParameterLocked(CrushJointsAudioProcessor::lockableMix, true);
+        const float lockedMix = getValue(processor, "mix");
+
+        for (int i = 0; i < 20; ++i)
+            processor.randomizeUnlockedParameters();
+
+        checkClose(getValue(processor, "mix"), lockedMix, 1.0e-6f,
+                   "YOLO mode respects locks");
+        processor.setParameterLocked(CrushJointsAudioProcessor::lockableMix, false);
+
+        // The mode is a saved preference, not a parameter.
+        juce::MemoryBlock yoloState;
+        processor.getStateInformation(yoloState);
+        processor.setYoloRandomizeEnabled(false);
+        processor.setStateInformation(yoloState.getData(),
+                                      static_cast<int>(yoloState.getSize()));
+
+        check(processor.isYoloRandomizeEnabled(), "YOLO mode survives state restore");
     }
 
     void testCustomPresetFromProcessor()
