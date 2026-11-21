@@ -11,6 +11,7 @@ in [MEASUREMENTS.md](MEASUREMENTS.md), the code design in
 |---------|--------|---------|
 | **Version 1** | Core complete; release validation finishing | Faithful CamelCrusher clone plus the workflow needed to use it: full DSP chain, original 20-program bank plus CrushClone presets, user presets, mono/stereo support, A/B and a resizable editor |
 | **Version 2** | In progress | Workflow and sound-shaping upgrades: input/output meters, knob modes/MIDI Learn, gain staging, modular effect order, accessibility, final styling, smarter Randomize |
+| **Version 3** | Not started | Post-v2 sound-shaping candidates, starting with a dynamic de-mud EQ band |
 
 ## Version 1 — faithful clone + modern workflow
 
@@ -219,6 +220,45 @@ Implemented with a **CHAIN strip** above the modules:
 - Keyboard focus order, focus rings and accessibility labels are implemented;
   screen-reader testing remains manual.
 
+## Version 3 — planned sound shaping (not started)
+
+Candidate work for after v2. Nothing here is committed until it is promoted
+into a version scope with acceptance criteria.
+
+### Dynamic de-mud EQ
+
+A dynamic EQ band in the low-mid region that only ducks when the band gets
+busy, instead of applying a permanent static cut. This is not a replacement
+for Boom; it is a corrective, programme-dependent stage.
+
+- **Band.** Start with one stereo-linked bell centred in the muddy low-mid
+  range (roughly 150–500 Hz; the exact centre, width and cut range are to be
+  chosen by measurement and listening). A user-facing Frequency control is an
+  open question; the first prototype should be a fixed band.
+- **Detector and gain.** Band-passed detector, stereo-linked, with a depth
+  limit and threshold. The detector should follow both level and how
+  concentrated the energy is in the band, so broadband bass does not trigger
+  an unnecessary cut.
+- **Compressor coupling.** The depth should scale with the compressor Amount,
+  and Phat mode may use a faster/peakier detector or a different threshold.
+  The exact mapping is deliberately undecided until the prototype is measured.
+- **Placement.** Initial candidate is after the compressor and before Master.
+  Whether this becomes a new reorderable CHAIN stage or stays fixed is an open
+  design decision because it affects state, A/B snapshots, presets and the
+  editor.
+- **Ballistics.** Attack and release may be fixed, exposed, or programme-
+  dependent in an opto-style release. Do not expose them as parameters until
+  the tuning build shows which controls actually need user adjustment.
+- **Tuning build.** Before the production UI, build a diagnostic version that
+  exposes the detector level, current band reduction in dB, threshold and the
+  effective attack/release state. Show the reduction in the editor and emit it
+  from the offline renderer (`tools/analysis/`) so settings can be judged on
+  real material. The production UI may keep only a reduction meter.
+- **Acceptance criteria.** No clicks or zipper noise on fast gain changes;
+  stable with silence and stereo material; clean bypass; saved in state,
+  presets and A/B; covered by static and dynamic reduction tests; measured
+  before/after on the analysis corpus; CPU cost recorded.
+
 ## Guiding principles
 
 1. **Sound first.** A faithful DSP chain is the point of the project. GUI polish
@@ -235,7 +275,7 @@ Implemented with a **CHAIN strip** above the modules:
 ## Idea backlog
 
 Unscheduled ideas; none are commitments. To schedule one, move it into the
-Version 1 or Version 2 scope above and add acceptance criteria.
+Version 1, 2 or 3 scope above and add acceptance criteria.
 
 ### GUI
 
