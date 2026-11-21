@@ -95,6 +95,15 @@ namespace CrushJoints
         return juce::Decibels::gainToDecibels(std::abs(gain), -100.0f);
     }
 
+    float Compressor::getGainReductionDb() const noexcept
+    {
+        if (! compressorOn || curve.makeup <= 0.0f)
+            return 0.0f;
+
+        const float relative = juce::jlimit(0.0f, 1.0f, std::abs(gain) / curve.makeup);
+        return juce::Decibels::gainToDecibels(relative, -60.0f);
+    }
+
     void Compressor::processBlock(juce::AudioBuffer<float>& buffer)
     {
         if (! compressorOn)

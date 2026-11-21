@@ -254,6 +254,7 @@ Notes:
 - `currentProgram`,
 - `knobDragMode`,
 - `yoloRandomize`,
+- `uiStyle`,
 - a `CHAIN` child tree with the current stage order,
 - a versioned `AB` child tree with parameter-ID-keyed snapshots, their stage
   orders and the active slot (positional v1/v2 states are migrated),
@@ -268,50 +269,70 @@ flags default to unlocked.
 
 ## 7. Editor
 
-Native JUCE component with an 860×440 design resolution:
+Native JUCE components with an 860×440 design resolution, scaled as one
+`AffineTransform` from 80 % to 150 %.
 
-- Header: title, A/B buttons, copy, patch label, preset combo, Save/Delete and
-  Randomize.
-- Four equal module columns: Distortion, Filter, Compressor, Master.
-- Every knob has an uppercase label and a padlock button; module ON switches
-  (and PHAT) sit at the bottom of each module.
-- Switching a module off dims its panel, labels, knobs and locks; the switch
-  stays bright. Turning Master off dims all four modules.
-- Knobs use `RotaryHorizontalVerticalDrag` with a text box. Double-click resets
-  to the parameter default (Tube/Mech/Amount 0, Cutoff 16 kHz, Res 0, Volume
-  0 dB, Mix 100 %).
-- On/off and Phat are `ToggleButton`s.
-- The readout shows the preset name, or the parameter name and value while a
-  knob is dragged.
-- Right-clicking a knob opens Linear/Circular drag mode, MIDI Learn, clear
-  mapping for that knob and clear-all mappings.
+### Layout and skins
+
+- Header: wordmark, A/B label and slots, copy, Patch label, preset combo,
+  Save/Delete, Style and Randomize.
+- Chain strip with draggable Mech/Filter/Tube/Compressor chips, a fixed Master
+  chip and a “drag to reorder” hint.
+- Six columns: Gain, Distortion, Filter, Compressor, Master and Levels. Every
+  module has a 40 px foot strip; the Levels column has the segmented meters.
+- Footer readout: preset/MIDI-learn message on the left, a short status tag
+  (`Ready`, `Learn`, `YOLO`, `Clip`) on the right.
+- Two skins ship: **risograph** (off-white paper, ink structure, orange state,
+  hard shadows, title chips, tick rulers) and **duotone** (cream paper, indigo
+  structure, coral state, soft shadows, halftone grain, activity
+  illustrations). The Style button swaps `UiTokens`; geometry is fixed, so
+  switching only repaints and never reflows.
+- The skin is an editor preference stored as `uiStyle` in the state root. It is
+  not a parameter and has no AU/VST3 parameter identity.
+- `CrushJointsLookAndFeel` owns the token set and draws the knobs, buttons,
+  toggles, combo, module frames and value boxes. Components read shared token
+  colour IDs; components that draw directly use `UiTokens` from the look and
+  feel.
+
+### Controls and state
+
+- Knobs use `RotaryHorizontalVerticalDrag` without a built-in text box; each
+  knob has an uppercase label, a padlock and a separate value label. The value
+  label is updated from `Slider::onValueChange`, so host automation and presets
+  stay in sync. Double-click resets to the parameter default; the right-click
+  menu also provides Type value…, Linear/Circular drag and MIDI Learn.
+- On/off and Phat are `ToggleButton`s drawn as two-position switches; Gain
+  Match uses a label-first variant.
+- Switching a module off dims its knobs, labels, values, locks and foot strip
+  and draws a hatch (risograph) or halftone wash (duotone) over the panel; the
+  On switch stays bright. Master off dims all modules. A locked parameter is
+  dimmed and its padlock is filled, but remains adjustable.
+- MIDI Learn draws a pulsing accent ring around the armed knob and shows
+  `MIDI learn: move a CC` in the footer. The learned CC is confirmed in the
+  footer.
+- YOLO Randomize is drawn as a hazard-striped button and reported as `YOLO` in
+  the footer status.
+- Meters are segmented vertical peak meters with peak hold and a latched clip
+  indicator; the top segments turn the semantic clip colour and clicking the
+  meter clears both clip indicators.
+- The duotone foot strips show live module activity: an input scope, the
+  Tube/Mech transfer curve, the cutoff/resonance response, compressor gain
+  reduction and output density. The processor publishes a lock-free input-scope
+  ring, compressor reduction and the existing meter peaks; the editor’s 30 Hz
+  timer advances a phase and repaints only those strips. The risograph strips
+  are static tick rulers.
 - Every interactive control is in an explicit tab order, gets a visible focus
   ring, and has an accessibility title/description. The custom level meters
-  expose a progress-bar value and the chain strip exposes its order and can be
-  reordered with the keyboard (left/right select, up/down move).
-- A GAIN module before Distortion holds Input and the Gain Match switch;
-  the current correction is shown under the switch.
-- A LEVELS panel to the right of the Master module shows vertical input and
-  output peak meters with latched clip lights. The processor reports block
-  peaks with a short decay; clicking a meter clears both clip indicators.
-- `CrushJointsLookAndFeel` uses a CamelCrusher-inspired dark blue/yellow theme
-  with high-contrast arcs and switch indicators.
+  expose a progress-bar value; the chain strip exposes its order and supports
+  keyboard reordering (left/right select, up/down move).
 - All controls use `SliderAttachment`/`ButtonAttachment`, so changes are
   reflected immediately and are host-automation safe.
 - Randomize changes only continuous parameters, skips switches and respects
-  locks. By default it uses safe ranges and joint limits (combined distortion,
-  low-cutoff resonance, amount at high drive) and keeps Mix and Volume in a
-  monitor-safe window. Right-clicking the button (or Shift+Space) opens the YOLO
-  option, which restores the original full-range behaviour without those
-  limits. The mode is stored with the plugin state and the button is highlighted
-  while it is on.
+  locks. By default it uses safe ranges and joint limits; right-clicking the
+  button (or Shift+Space) opens the YOLO option, which restores the original
+  full-range behaviour. The mode is stored with the plugin state.
 - The editor listens to processor broadcasts, so host program changes and
-  saved/deleted presets refresh the combo.
-- The window scales from 80 % to 150 % with a fixed 860:440 aspect ratio; a
-  design-sized content component is transformed as a unit.
-
-Missing GUI features and planned upgrades are tracked in
-[STATUS.md](STATUS.md) and [ROADMAP.md](ROADMAP.md).
+  saved/deleted presets refresh the combo and the skin.
 
 ## 8. DSP modules
 

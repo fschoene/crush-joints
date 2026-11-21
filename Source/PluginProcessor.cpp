@@ -297,6 +297,28 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
     }
 
+    // Feed the Gain activity display with the raw input, even while the
+    // plugin is bypassed. The editor reads the ring buffer at 30 Hz.
+    {
+        const int scopeStep = juce::jmax(1, numSamples / 32);
+        int write = inputScopeWrite.load(std::memory_order_relaxed);
+        const int channels = juce::jmax(1, buffer.getNumChannels());
+
+        for (int i = 0; i < numSamples; i += scopeStep)
+        {
+            float mono = 0.0f;
+
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                mono += buffer.getSample(ch, i);
+
+            inputScope[static_cast<size_t>(write)].store(
+                mono / static_cast<float>(channels), std::memory_order_relaxed);
+            write = (write + 1) % kInputScopeSize;
+        }
+
+        inputScopeWrite.store(write, std::memory_order_relaxed);
+    }
+
     const bool masterIsOn = isOn(masterOnParam);
 
     // MIDI learn and mapped controllers still work while the plugin is
@@ -319,6 +341,7 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
             peak = juce::jmax(peak, buffer.getMagnitude(ch, 0, numSamples));
 
+        compressorGainReductionDb.store(0.0f);
         updateMeterLevels(peak, peak, numSamples);
         return;
     }
@@ -458,6 +481,8 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
 
     master.processBlock(buffer, needsDrySignal ? &dryBuffer : nullptr);
 
+    compressorGainReductionDb.store(compressor.getGainReductionDb());
+
     float outputBlockPeak = 0.0f;
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
         outputBlockPeak = juce::jmax(outputBlockPeak, buffer.getMagnitude(ch, 0, numSamples));
@@ -503,6 +528,37 @@ void CrushJointsAudioProcessor::clearClipIndicators() noexcept
 float CrushJointsAudioProcessor::getGainMatchDb() const noexcept
 {
     return gainMatchDb.load();
+}
+
+void CrushJointsAudioProcessor::copyInputScope(
+    std::array<float, kInputScopeSize>& destination) const noexcept
+{
+    const int write = inputScopeWrite.load(std::memory_order_relaxed);
+
+    for (int i = 0; i < kInputScopeSize; ++i)
+        destination[static_cast<size_t>(i)] =
+            inputScope[static_cast<size_t>((write + i) % kInputScopeSize)]
+                .load(std::memory_order_relaxed);
+}
+
+float CrushJointsAudioProcessor::getCompressorGainReductionDb() const noexcept
+{
+    return compressorGainReductionDb.load();
+}
+
+CrushJoints::UiStyle CrushJointsAudioProcessor::getUiStyle() const noexcept
+{
+    return uiStyle.load() == static_cast<int>(CrushJoints::UiStyle::duotone)
+               ? CrushJoints::UiStyle::duotone
+               : CrushJoints::UiStyle::risograph;
+}
+
+void CrushJointsAudioProcessor::setUiStyle(CrushJoints::UiStyle style) noexcept
+{
+    const int value = static_cast<int>(style);
+
+    if (uiStyle.exchange(value) != value)
+        sendChangeMessage();
 }
 
 ChainOrder CrushJointsAudioProcessor::getChainOrder() const noexcept
@@ -552,6 +608,16 @@ void CrushJointsAudioProcessor::cancelMidiLearn()
 int CrushJointsAudioProcessor::getMidiLearnTarget() const noexcept
 {
     return midiLearnTarget.load();
+}
+
+juce::String CrushJointsAudioProcessor::getMidiLearnTargetParameterID() const noexcept
+{
+    const int target = midiLearnTarget.load();
+
+    if (target < 0 || target >= kNumParameters)
+        return {};
+
+    return parameterRefs[static_cast<size_t>(target)]->getParameterID();
 }
 
 int CrushJointsAudioProcessor::takeLastLearnedCC() noexcept
@@ -1071,6 +1137,7 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     state.setProperty("currentProgram", currentProgram.load(), nullptr);
     state.setProperty("knobDragMode", knobDragMode.load(), nullptr);
     state.setProperty("yoloRandomize", yoloRandomize.load() ? 1 : 0, nullptr);
+    state.setProperty("uiStyle", uiStyle.load(), nullptr);
 
     juce::ValueTree abState("AB");
     abState.setProperty("version", 2, nullptr);
@@ -1165,6 +1232,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     currentProgram.store(static_cast<int>(state.getProperty("currentProgram", 0)));
     knobDragMode.store(juce::jlimit(0, 1, static_cast<int>(state.getProperty("knobDragMode", 0))));
     yoloRandomize.store(static_cast<int>(state.getProperty("yoloRandomize", 0)) != 0);
+    uiStyle.store(juce::jlimit(0, 1, static_cast<int>(state.getProperty("uiStyle", 0))));
 
     auto abState = state.getChildWithName("AB");
     auto lockState = state.getChildWithName("LOCKS");
@@ -1176,6 +1244,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     state.removeProperty("currentProgram", nullptr);
     state.removeProperty("knobDragMode", nullptr);
     state.removeProperty("yoloRandomize", nullptr);
+    state.removeProperty("uiStyle", nullptr);
 
     if (abState.isValid())
         state.removeChild(abState, nullptr);

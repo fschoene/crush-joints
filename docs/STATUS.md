@@ -50,7 +50,7 @@ build/CrushJointsProcessorTests_artefacts/Release/CrushJointsProcessorTests
 | User presets | ✅ working | save, overwrite, delete; XML in user app data |
 | Program API | ✅ working | real current program, host names and renames |
 | A/B comparison | ✅ working | processor snapshots; A/B and copy in the editor |
-| GUI shell | ⚠️ partial | labels, theme, readout, reset, locks, resizing, bypass dimming, gain staging, meters, knob modes/MIDI Learn, safe Randomize with YOLO mode, CHAIN strip, tab order, focus rings and accessibility labels; full screen-reader validation is still pending |
+| GUI shell | ⚠️ partial | two switchable skins (risograph/duotone), labels, readout, reset, locks, resizing, bypass dimming, gain staging, segmented meters, knob modes/MIDI Learn, safe Randomize with YOLO mode, CHAIN strip, activity strips, tab order, focus rings and accessibility labels; full screen-reader validation is still pending |
 | Host validation | ✅ Reaper + validators | pluginval and auval pass; Reaper manual pass covers automation, presets, reload, A/B and bypass. Logic not installed |
 
 ## 3. Tests and validation
@@ -139,10 +139,12 @@ Ordered roughly by impact. "Measured" items come from
 2. **No oversampling.** This matches the original and keeps the dry/wet path
    latency-free, but high Mech settings can alias like the original. The
    `Oversampler` wrapper exists for a future optional mode.
-3. **GUI feature gaps.** Input/output meters, MIDI Learn, the Linear/Circular
-   knob menu, keyboard navigation/focus rings and accessibility labels are
-   implemented. Full screen-reader validation is still manual, and the theme is
-   CamelCrusher-inspired rather than pixel-exact.
+3. **GUI feature gaps.** The two skins, input/output meters, MIDI Learn, the
+   Linear/Circular knob menu, keyboard navigation/focus rings and accessibility
+   labels are implemented. Full screen-reader validation is still manual. The
+   duotone activity strips are lightweight 30 Hz visualisations, not FFT or
+   OpenGL scopes; they can be simplified further if a host profile shows a
+   cost.
 4. **Randomize is safe by default.** The default ranges and joint limits
    deliberately avoid extreme settings; right-click the Randomize button to
    enable YOLO mode with the original unconstrained behaviour.

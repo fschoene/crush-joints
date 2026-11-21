@@ -33,6 +33,18 @@ namespace
         }
     }
 
+    juce::Component* findComponentByID(juce::Component& root, const juce::String& id)
+    {
+        if (root.getComponentID() == id)
+            return &root;
+
+        for (int i = 0; i < root.getNumChildComponents(); ++i)
+            if (auto* found = findComponentByID(*root.getChildComponent(i), id))
+                return found;
+
+        return nullptr;
+    }
+
     juce::RangedAudioParameter* getParam(CrushJointsAudioProcessor& processor, const char* id)
     {
         return processor.getAPVTS().getParameter(id);
@@ -277,9 +289,13 @@ namespace
             return;
 
         auto renderState = [](const juce::String& tag, bool masterOff, int program = -1,
-                              bool lockParameters = true, float scale = 1.0f)
+                              bool lockParameters = true, float scale = 1.0f,
+                              CrushJoints::UiStyle style = CrushJoints::UiStyle::risograph,
+                              std::function<void(CrushJointsAudioProcessor&)> setup = {},
+                              float inputAmplitude = 0.20f)
         {
             CrushJointsAudioProcessor processor;
+            processor.setUiStyle(style);
 
             if (lockParameters)
             {
@@ -295,6 +311,30 @@ namespace
 
             if (program >= 0)
                 processor.setCurrentProgram(program);
+
+            if (setup)
+                setup(processor);
+
+            // Feed a short tone so the meters, scope and compressor bars have
+            // something to show in the static snapshot.
+            processor.prepareToPlay(44100.0, 512);
+            juce::MidiBuffer midi;
+
+            for (int block = 0; block < 4; ++block)
+            {
+                juce::AudioBuffer<float> audio(2, 512);
+
+                for (int i = 0; i < 512; ++i)
+                {
+                    const auto sample = inputAmplitude * std::sin(
+                        juce::MathConstants<float>::twoPi * 220.0f
+                        * static_cast<float>(block * 512 + i) / 44100.0f);
+                    audio.setSample(0, i, sample);
+                    audio.setSample(1, i, sample);
+                }
+
+                processor.processBlock(audio, midi);
+            }
 
             std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
 
@@ -331,6 +371,30 @@ namespace
         // Whole-UI snapshot for the README, with a factory preset and at 2x.
         renderState("preset", false, 13, false);
         renderState("readme", false, 13, false, 2.0f);
+        renderState("preset-f", false, 13, false, 1.0f, CrushJoints::UiStyle::duotone);
+        renderState("readme-f", false, 13, false, 2.0f, CrushJoints::UiStyle::duotone);
+
+        renderState("yolo-f", false, 13, false, 1.0f, CrushJoints::UiStyle::duotone,
+                    [](CrushJointsAudioProcessor& processor)
+                    {
+                        processor.setYoloRandomizeEnabled(true);
+                    });
+
+        renderState("learn-f", false, 13, false, 1.0f, CrushJoints::UiStyle::duotone,
+                    [](CrushJointsAudioProcessor& processor)
+                    {
+                        processor.startMidiLearn("tube");
+                    });
+
+        renderState("module-off-f", false, 13, false, 1.0f, CrushJoints::UiStyle::duotone,
+                    [](CrushJointsAudioProcessor& processor)
+                    {
+                        auto* filterOn = processor.getAPVTS().getParameter("lpf_on");
+                        filterOn->setValueNotifyingHost(0.0f);
+                    });
+
+        renderState("clip-f", false, 13, false, 1.0f, CrushJoints::UiStyle::duotone,
+                    {}, 1.2f);
     }
 
     juce::AudioBuffer<float> renderProcessor(CrushJointsAudioProcessor& processor,
@@ -1105,6 +1169,92 @@ namespace
         check(processor.isYoloRandomizeEnabled(), "YOLO mode survives state restore");
     }
 
+    void testUiStyleAndActivity()
+    {
+        CrushJointsAudioProcessor processor;
+
+        check(processor.getUiStyle() == CrushJoints::UiStyle::risograph,
+              "UI style defaults to risograph");
+
+        processor.setUiStyle(CrushJoints::UiStyle::duotone);
+        check(processor.getUiStyle() == CrushJoints::UiStyle::duotone,
+              "UI style can be switched");
+
+        juce::MemoryBlock state;
+        processor.getStateInformation(state);
+        processor.setUiStyle(CrushJoints::UiStyle::risograph);
+        processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+
+        check(processor.getUiStyle() == CrushJoints::UiStyle::duotone,
+              "UI style survives state restore");
+
+        // The Style button must switch the processor preference and repaint the
+        // editor without touching any parameter.
+        {
+            CrushJointsAudioProcessor editorProcessor;
+            std::unique_ptr<juce::AudioProcessorEditor> editor(editorProcessor.createEditor());
+            check(editor != nullptr, "editor can be created for the style test");
+
+            if (editor != nullptr)
+            {
+                editor->setSize(860, 440);
+                auto* styleButton = findComponentByID(*editor, "style");
+                check(styleButton != nullptr, "Style button exists");
+
+                if (auto* button = dynamic_cast<juce::Button*>(styleButton))
+                {
+                    check(editorProcessor.getUiStyle() == CrushJoints::UiStyle::risograph,
+                          "editor starts on the risograph skin");
+
+                    button->onClick();
+                    check(editorProcessor.getUiStyle() == CrushJoints::UiStyle::duotone,
+                          "Style button switches to duotone");
+
+                    button->onClick();
+                    check(editorProcessor.getUiStyle() == CrushJoints::UiStyle::risograph,
+                          "Style button switches back to risograph");
+                }
+            }
+        }
+
+        // The activity strips read these values: a loud tone must leave both
+        // a non-empty scope and a non-zero compressor reduction.
+        processor.setUiStyle(CrushJoints::UiStyle::risograph);
+        processor.prepareToPlay(48000.0, 512);
+        setValue(processor, "amount", 0.8f);
+        setValue(processor, "comp_on", 1.0f);
+
+        juce::MidiBuffer midi;
+
+        for (int block = 0; block < 4; ++block)
+        {
+            juce::AudioBuffer<float> audio(2, 512);
+
+            for (int i = 0; i < 512; ++i)
+            {
+                const auto sample = 0.5f * std::sin(
+                    juce::MathConstants<float>::twoPi * 220.0f
+                    * static_cast<float>(block * 512 + i) / 48000.0f);
+                audio.setSample(0, i, sample);
+                audio.setSample(1, i, sample);
+            }
+
+            processor.processBlock(audio, midi);
+        }
+
+        check(processor.getCompressorGainReductionDb() < -0.01f,
+              "compressor activity reports gain reduction");
+
+        std::array<float, CrushJointsAudioProcessor::kInputScopeSize> scope {};
+        processor.copyInputScope(scope);
+
+        float scopePeak = 0.0f;
+        for (const auto sample : scope)
+            scopePeak = juce::jmax(scopePeak, std::abs(sample));
+
+        check(scopePeak > 0.01f, "input scope receives audio");
+    }
+
     void testCustomPresetFromProcessor()
     {
         const auto tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
@@ -1170,6 +1320,7 @@ int main()
     testLegacyPresets();
     testMonoStereoLayouts();
     testParameterLocksAndRandomize();
+    testUiStyleAndActivity();
     testCustomPresetFromProcessor();
 
     if (failures == 0)

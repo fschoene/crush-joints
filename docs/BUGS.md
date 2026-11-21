@@ -7,9 +7,9 @@ behaviour matters, against the JUCE 9.0.4 sources on disk. Suspected findings th
 not be confirmed were not recorded; several suspects were checked and cleared (see
 "Verified clean" at the end).
 
-Status re-checked on `fix/v2-hardening` (after `dbab914`, 2026-11-20): both offline test
-suites pass, and the fixed items below are verified absent from the code. This file now
-tracks only what is still open.
+Status re-checked on `v2` (after the two-skin styling rewrite, 2026-11-22): both offline
+test suites pass, and the fixed items below are verified absent from the code. This file
+now tracks only what is still open.
 
 Note on Boom: the review's central incidents (M1, M2) were caused by inserting the Boom
 parameter mid-list. Boom has since been removed entirely (`dbab914`); the findings below
@@ -53,6 +53,8 @@ Severity classes:
 - **m10** — mouse-driven chain reordering updates the accessibility description
   (`670ded7`).
 - **h3** — Boom comments refreshed (`670ded7`).
+- **h2 (partial)** — `LevelMeter`’s unused horizontal branch was removed in the
+  skin rewrite; the Oversampler and Master-off branch remain.
 - **h5 (partial)** — the chain strip derives its chip count from `kNumStages`
   (`670ded7`).
 - **Test gaps 1 and 4** — malformed/untrusted preset tests and invalid program index
@@ -115,9 +117,6 @@ range moved to −60 dB (`8fef4ad`): four sites now carry the new value.
   processor bypasses before ever calling `master.processBlock`), and its comment
   ("output the untouched input") does not match what it copies (the post-trim,
   post-gain-match dry buffer).
-- `LevelMeter`'s horizontal orientation branch is never used; both meters are created
-  vertical.
-
 Delete, or wire up, whichever is intended.
 
 ### h4. Hand-maintained parallel lists in the preset loader/writer

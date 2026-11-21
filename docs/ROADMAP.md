@@ -172,7 +172,8 @@ Starts after the v1 release work. Initial scope:
       (see below).
 - [x] Modular effect order: freely reorder Mech, Filter, Tube and Compressor,
       with Master fixed last (see below).
-- [ ] overhauled styling
+- [x] Overhauled styling: two switchable skins (risograph + duotone), a Style
+      button, token-driven colours/geometry and module activity strips.
 
 ### Gain staging
 
@@ -211,6 +212,24 @@ Implemented with a **CHAIN strip** above the modules:
   can click because the filter and compressor carry state; accepted for v2.
 - Tests cover the default chain, a custom chain, invalid orders, state restore,
   A/B slot orders, user-preset XML and the factory default.
+
+### Styling
+
+The editor now ships two skins, chosen with the header's **Style** button and
+stored as `uiStyle` in the plugin state (not a parameter):
+
+- **Risograph** — off-white paper, ink structure, orange state colour, hard
+  4 px shadows, module title chips and tick-ruler foot strips.
+- **Duotone** — cream paper, indigo structure, coral state colour, soft 6 px
+  shadows, halftone grain and functional activity strips.
+
+The two skins share one layout to the pixel; switching only changes tokens,
+radii, borders and paint, never element positions. The F skin's foot strips
+show an input scope, transfer/filter curves, compressor reduction bars and
+output density, driven by lock-free processor snapshots at 30 Hz. The
+animations are deliberately lightweight (no FFT or OpenGL); if profiling shows
+they cost too much they can be reduced to static illustrations without changing
+the layout.
 
 ### V2 notes
 

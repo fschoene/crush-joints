@@ -1,70 +1,101 @@
 #include "CrushJointsLookAndFeel.h"
 
+#include <cmath>
+
 namespace CrushJoints
 {
-    const juce::Colour CrushJointsLookAndFeel::background   { 0xff0b1a2e };
-    const juce::Colour CrushJointsLookAndFeel::panel        { 0xff12263f };
-    const juce::Colour CrushJointsLookAndFeel::panelLight   { 0xff1a3352 };
-    const juce::Colour CrushJointsLookAndFeel::outline      { 0xff2c4a72 };
-    const juce::Colour CrushJointsLookAndFeel::accent       { 0xfff2c94c };
-    const juce::Colour CrushJointsLookAndFeel::accentBright { 0xffffe066 };
-    const juce::Colour CrushJointsLookAndFeel::text         { 0xffe8eef7 };
-    const juce::Colour CrushJointsLookAndFeel::dimText      { 0xff8fa6c3 };
-
-    namespace
-    {
-        void drawKeyboardFocusRing(juce::Graphics& g, juce::Rectangle<float> bounds)
-        {
-            g.setColour(CrushJointsLookAndFeel::accentBright);
-            g.drawRoundedRectangle(bounds.reduced(1.0f), 4.0f, 2.0f);
-        }
-    }
-
     CrushJointsLookAndFeel::CrushJointsLookAndFeel()
     {
-        setColour(juce::Slider::rotarySliderFillColourId, accent);
-        setColour(juce::Slider::rotarySliderOutlineColourId, outline);
-        setColour(juce::Slider::thumbColourId, accent);
-        setColour(juce::Slider::trackColourId, accent);
-        setColour(juce::Slider::backgroundColourId, panel);
-        setColour(juce::Slider::textBoxTextColourId, text);
-        setColour(juce::Slider::textBoxBackgroundColourId, background);
-        setColour(juce::Slider::textBoxOutlineColourId, outline);
-        setColour(juce::Slider::textBoxHighlightColourId, accent.withAlpha(0.3f));
+        applyColours();
+    }
 
-        setColour(juce::Label::textColourId, text);
+    void CrushJointsLookAndFeel::setStyle(UiStyle newStyle)
+    {
+        style = newStyle;
+        tokens = uiTokensForStyle(style);
+        applyColours();
+    }
 
-        setColour(juce::TextButton::buttonColourId, panel);
-        setColour(juce::TextButton::buttonOnColourId, accent);
-        setColour(juce::TextButton::textColourOffId, text);
-        setColour(juce::TextButton::textColourOnId, background);
+    void CrushJointsLookAndFeel::applyColours()
+    {
+        setColour(paperColourId, tokens.paper);
+        setColour(paper2ColourId, tokens.paper2);
+        setColour(inkColourId, tokens.ink);
+        setColour(accentColourId, tokens.accent);
+        setColour(accentBrightColourId, tokens.accent.brighter(0.12f));
+        setColour(clipColourId, tokens.clip);
+        setColour(dimColourId, tokens.dim);
+        setColour(dimInkColourId, tokens.dimInk);
+        setColour(ruleColourId, tokens.ink);
+        setColour(shadowColourId, tokens.ink);
 
-        setColour(juce::ToggleButton::textColourId, text);
-        setColour(juce::ToggleButton::tickColourId, accent);
-        setColour(juce::ToggleButton::tickDisabledColourId, dimText);
+        setColour(juce::Slider::rotarySliderFillColourId, tokens.accent);
+        setColour(juce::Slider::rotarySliderOutlineColourId, tokens.ink);
+        setColour(juce::Slider::thumbColourId, tokens.accent);
+        setColour(juce::Slider::trackColourId, tokens.accent);
+        setColour(juce::Slider::backgroundColourId, tokens.paper);
+        setColour(juce::Slider::textBoxTextColourId, tokens.ink);
+        setColour(juce::Slider::textBoxBackgroundColourId, tokens.paper);
+        setColour(juce::Slider::textBoxOutlineColourId, tokens.ink);
+        setColour(juce::Slider::textBoxHighlightColourId, tokens.accent.withAlpha(0.3f));
 
-        setColour(juce::ComboBox::backgroundColourId, panel);
-        setColour(juce::ComboBox::textColourId, text);
-        setColour(juce::ComboBox::outlineColourId, outline);
-        setColour(juce::ComboBox::arrowColourId, accent);
-        setColour(juce::ComboBox::buttonColourId, panel);
+        setColour(juce::Label::textColourId, tokens.ink);
+        setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+        setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
 
-        setColour(juce::GroupComponent::outlineColourId, outline);
-        setColour(juce::GroupComponent::textColourId, accent);
+        setColour(juce::TextButton::buttonColourId, tokens.paper);
+        setColour(juce::TextButton::buttonOnColourId, tokens.accent);
+        setColour(juce::TextButton::textColourOffId, tokens.ink);
+        setColour(juce::TextButton::textColourOnId, tokens.paper);
 
-        setColour(juce::PopupMenu::backgroundColourId, panel);
-        setColour(juce::PopupMenu::textColourId, text);
-        setColour(juce::PopupMenu::headerTextColourId, accent);
-        setColour(juce::PopupMenu::highlightedBackgroundColourId, accent);
-        setColour(juce::PopupMenu::highlightedTextColourId, background);
+        setColour(juce::ToggleButton::textColourId, tokens.ink);
+        setColour(juce::ToggleButton::tickColourId, tokens.accent);
+        setColour(juce::ToggleButton::tickDisabledColourId, tokens.dimInk);
 
-        setColour(juce::AlertWindow::backgroundColourId, panel);
-        setColour(juce::AlertWindow::textColourId, text);
-        setColour(juce::AlertWindow::outlineColourId, outline);
-        setColour(juce::TextEditor::backgroundColourId, background);
-        setColour(juce::TextEditor::textColourId, text);
-        setColour(juce::TextEditor::outlineColourId, outline);
-        setColour(juce::TextEditor::focusedOutlineColourId, accent);
+        setColour(juce::ComboBox::backgroundColourId, tokens.paper);
+        setColour(juce::ComboBox::textColourId, tokens.ink);
+        setColour(juce::ComboBox::outlineColourId, tokens.ink);
+        setColour(juce::ComboBox::arrowColourId, tokens.accent);
+        setColour(juce::ComboBox::buttonColourId, tokens.paper);
+
+        setColour(juce::GroupComponent::outlineColourId, tokens.ink);
+        setColour(juce::GroupComponent::textColourId, tokens.ink);
+
+        setColour(juce::PopupMenu::backgroundColourId, tokens.paper);
+        setColour(juce::PopupMenu::textColourId, tokens.ink);
+        setColour(juce::PopupMenu::headerTextColourId, tokens.accent);
+        setColour(juce::PopupMenu::highlightedBackgroundColourId, tokens.ink);
+        setColour(juce::PopupMenu::highlightedTextColourId, tokens.paper);
+
+        setColour(juce::AlertWindow::backgroundColourId, tokens.paper);
+        setColour(juce::AlertWindow::textColourId, tokens.ink);
+        setColour(juce::AlertWindow::outlineColourId, tokens.ink);
+        setColour(juce::TextEditor::backgroundColourId, tokens.paper2);
+        setColour(juce::TextEditor::textColourId, tokens.ink);
+        setColour(juce::TextEditor::outlineColourId, tokens.ink);
+        setColour(juce::TextEditor::focusedOutlineColourId, tokens.accent);
+        setColour(juce::TextEditor::highlightColourId, tokens.accent.withAlpha(0.3f));
+        setColour(juce::TextEditor::highlightedTextColourId, tokens.ink);
+
+        setColour(juce::TooltipWindow::backgroundColourId, tokens.ink);
+        setColour(juce::TooltipWindow::textColourId, tokens.paper);
+        setColour(juce::TooltipWindow::outlineColourId, tokens.ink);
+
+        setColour(juce::ResizableWindow::backgroundColourId, tokens.paper2);
+    }
+
+    void CrushJointsLookAndFeel::drawFocusRing(juce::Graphics& g,
+                                               juce::Rectangle<float> bounds) const
+    {
+        juce::Path outline;
+        outline.addRoundedRectangle(bounds.reduced(1.0f), 4.0f);
+
+        juce::Path dashed;
+        const float dashLengths[] = { 3.0f, 3.0f };
+        juce::PathStrokeType(1.5f).createDashedStroke(dashed, outline, dashLengths, 2);
+
+        g.setColour(tokens.accent);
+        g.fillPath(dashed);
     }
 
     void CrushJointsLookAndFeel::drawRotarySlider(juce::Graphics& g,
@@ -74,21 +105,22 @@ namespace CrushJoints
                                                   float rotaryEndAngle,
                                                   juce::Slider& slider)
     {
-        const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat().reduced(4.0f);
+        auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat().reduced(4.0f);
         const auto radius = juce::jmin(bounds.getWidth(), bounds.getHeight()) * 0.5f;
         const auto centre = bounds.getCentre();
-        const auto lineWidth = juce::jmax(2.0f, radius * 0.13f);
-        const auto arcRadius = radius - lineWidth * 0.5f;
+        const auto lineWidth = juce::jmax(2.4f, radius * 0.11f);
+        const auto arcRadius = radius - lineWidth * 0.55f;
+        const auto bodyRadius = juce::jmax(2.0f, arcRadius - lineWidth * 1.15f);
 
         const auto angle = rotaryStartAngle
                          + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
 
         const auto trackColour = slider.isEnabled()
-                                   ? slider.findColour(juce::Slider::rotarySliderOutlineColourId)
-                                   : outline.withAlpha(0.45f);
+                                   ? tokens.ink.withAlpha(0.25f)
+                                   : tokens.dimInk.withAlpha(0.45f);
         const auto fillColour = slider.isEnabled()
-                                  ? slider.findColour(juce::Slider::rotarySliderFillColourId)
-                                  : dimText.withAlpha(0.55f);
+                                  ? tokens.accent
+                                  : tokens.dimInk.withAlpha(0.6f);
 
         juce::Path track;
         track.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f,
@@ -109,30 +141,47 @@ namespace CrushJoints
                                                         juce::PathStrokeType::rounded));
         }
 
-        const auto bodyRadius = juce::jmax(1.0f, arcRadius - lineWidth * 0.95f);
+        const bool hover = slider.isMouseOverOrDragging();
 
-        g.setColour((slider.isMouseOverOrDragging() ? panelLight.brighter(0.12f) : panelLight));
-        g.fillEllipse(centre.x - bodyRadius, centre.y - bodyRadius,
-                      bodyRadius * 2.0f, bodyRadius * 2.0f);
-
-        g.setColour(outline);
-        g.drawEllipse(centre.x - bodyRadius, centre.y - bodyRadius,
-                      bodyRadius * 2.0f, bodyRadius * 2.0f,
-                      juce::jmax(1.0f, lineWidth * 0.45f));
+        if (tokens.filledKnob)
+        {
+            g.setColour(hover ? tokens.ink.brighter(0.10f) : tokens.ink);
+            g.fillEllipse(centre.x - bodyRadius, centre.y - bodyRadius,
+                          bodyRadius * 2.0f, bodyRadius * 2.0f);
+        }
+        else
+        {
+            g.setColour(hover ? tokens.paper2 : tokens.paper);
+            g.fillEllipse(centre.x - bodyRadius, centre.y - bodyRadius,
+                          bodyRadius * 2.0f, bodyRadius * 2.0f);
+            g.setColour(tokens.ink);
+            g.drawEllipse(centre.x - bodyRadius, centre.y - bodyRadius,
+                          bodyRadius * 2.0f, bodyRadius * 2.0f, 2.0f);
+        }
 
         juce::Path pointer;
-        const auto pointerWidth = juce::jmax(1.6f, lineWidth * 0.55f);
+        const auto pointerWidth = juce::jmax(2.0f, bodyRadius * 0.10f);
         pointer.addRoundedRectangle(-pointerWidth * 0.5f,
-                                    -bodyRadius * 0.84f,
+                                    -bodyRadius * 0.82f,
                                     pointerWidth,
-                                    bodyRadius * 0.52f,
+                                    bodyRadius * 0.56f,
                                     pointerWidth * 0.5f);
         pointer.applyTransform(juce::AffineTransform::rotation(angle).translated(centre));
-        g.setColour(slider.isEnabled() ? accent : dimText);
+
+        g.setColour(tokens.filledKnob ? tokens.paper : tokens.ink);
         g.fillPath(pointer);
 
+        if (static_cast<bool>(slider.getProperties()["midiLearn"]))
+        {
+            const auto pulse = 0.70f + 0.30f * (0.5f + 0.5f * std::sin(
+                static_cast<float>(juce::Time::getMillisecondCounterHiRes()) * 0.007f));
+            g.setColour(tokens.accent.withAlpha(pulse));
+            g.drawEllipse(juce::Rectangle<int>(x, y, width, height).toFloat().reduced(1.5f),
+                          2.5f);
+        }
+
         if (slider.hasKeyboardFocus(true))
-            drawKeyboardFocusRing(g, juce::Rectangle<int>(x, y, width, height).toFloat());
+            drawFocusRing(g, juce::Rectangle<int>(x, y, width, height).toFloat());
     }
 
     void CrushJointsLookAndFeel::drawButtonBackground(juce::Graphics& g,
@@ -143,22 +192,93 @@ namespace CrushJoints
     {
         auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
         const bool isOn = button.getToggleState();
+        const bool isEnabled = button.isEnabled();
+        const bool primary = tokens.filledPrimaryButton
+                             && button.getComponentID() == "randomize";
+        const bool isYolo = isOn && button.getComponentID() == "randomize";
 
-        auto fill = isOn ? accent : panel;
+        auto fill = ! isEnabled ? tokens.paper2
+                                : ((isOn || primary) ? tokens.accent : tokens.paper);
 
         if (shouldDrawButtonAsDown)
-            fill = fill.brighter(0.15f);
+            fill = fill.darker(0.08f);
         else if (shouldDrawButtonAsHighlighted)
-            fill = fill.brighter(0.08f);
+            fill = isOn ? fill.brighter(0.08f) : tokens.paper2;
 
-        g.setColour(fill);
-        g.fillRoundedRectangle(bounds, 4.0f);
+        const auto radius = tokens.buttonRadius;
 
-        g.setColour(isOn ? accentBright : outline);
-        g.drawRoundedRectangle(bounds, 4.0f, 1.0f);
+        if (isYolo)
+        {
+            juce::Graphics::ScopedSaveState state(g);
+            juce::Path clip;
+            clip.addRoundedRectangle(bounds, radius);
+            g.reduceClipRegion(clip);
+
+            g.setColour(tokens.ink);
+            g.fillRect(bounds);
+            g.setColour(tokens.accent);
+
+            for (float sx = bounds.getX() - bounds.getHeight();
+                 sx < bounds.getRight() + bounds.getHeight();
+                 sx += 15.0f)
+            {
+                g.drawLine(sx, bounds.getBottom(),
+                           sx + bounds.getHeight(), bounds.getY(),
+                           7.0f);
+            }
+        }
+        else
+        {
+            g.setColour(fill);
+            g.fillRoundedRectangle(bounds, radius);
+        }
+
+        g.setColour(! isEnabled ? tokens.dimInk
+                                : (isYolo ? tokens.ink
+                                          : ((isOn || primary) ? tokens.accent : tokens.ink)));
+        g.drawRoundedRectangle(bounds, radius, tokens.borderWidth);
+
+        if (button.getComponentID() == "style")
+        {
+            g.setColour(tokens.accent);
+            g.fillRoundedRectangle(7.0f, bounds.getCentreY() - 4.0f,
+                                   8.0f, 8.0f, 1.5f);
+        }
 
         if (button.hasKeyboardFocus(true))
-            drawKeyboardFocusRing(g, bounds);
+            drawFocusRing(g, bounds);
+    }
+
+    void CrushJointsLookAndFeel::drawButtonText(juce::Graphics& g,
+                                                juce::TextButton& button,
+                                                bool,
+                                                bool)
+    {
+        const bool primary = tokens.filledPrimaryButton
+                             && button.getComponentID() == "randomize";
+
+        g.setFont(getTextButtonFont(button, button.getHeight()));
+        g.setColour(button.isEnabled()
+                        ? button.findColour((button.getToggleState() || primary)
+                                                ? juce::TextButton::textColourOnId
+                                                : juce::TextButton::textColourOffId)
+                        : tokens.dimInk);
+
+        const bool hasSwatch = button.getComponentID() == "style";
+        auto textArea = button.getLocalBounds().reduced(4, 0);
+
+        if (hasSwatch)
+            textArea.removeFromLeft(18);
+
+        g.drawText(button.getButtonText().toUpperCase(), textArea,
+                   hasSwatch ? juce::Justification::centredLeft
+                             : juce::Justification::centred,
+                   false);
+    }
+
+    juce::Font CrushJointsLookAndFeel::getTextButtonFont(juce::TextButton&, int)
+    {
+        return uiButtonFont();
     }
 
     void CrushJointsLookAndFeel::drawToggleButton(juce::Graphics& g,
@@ -166,25 +286,54 @@ namespace CrushJoints
                                                   bool shouldDrawButtonAsHighlighted,
                                                   bool shouldDrawButtonAsDown)
     {
-        auto bounds = button.getLocalBounds().reduced(1);
-        auto tickBounds = bounds.removeFromLeft(bounds.getHeight()).reduced(3);
+        auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
+        const bool on = button.getToggleState();
+        const bool labelFirst = static_cast<bool>(button.getProperties()["labelFirst"]);
 
-        g.setColour(button.getToggleState() ? accent
-                                            : (shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown
-                                                   ? panelLight.brighter(0.12f)
-                                                   : panel));
-        g.fillRoundedRectangle(tickBounds.toFloat(), 3.0f);
+        constexpr float switchWidth = 44.0f;
+        constexpr float switchHeight = 22.0f;
 
-        g.setColour(button.getToggleState() ? accentBright : outline);
-        g.drawRoundedRectangle(tickBounds.toFloat(), 3.0f, 1.0f);
+        auto switchArea = labelFirst ? bounds.removeFromRight(switchWidth)
+                                     : bounds.removeFromLeft(switchWidth);
 
-        g.setColour(button.findColour(juce::ToggleButton::textColourId));
-        g.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
-        g.drawText(button.getButtonText(), bounds.reduced(6, 0),
-                   juce::Justification::centredLeft, true);
+        if (labelFirst)
+            bounds.removeFromRight(6.0f);
+        else
+            bounds.removeFromLeft(6.0f);
+
+        switchArea = switchArea.withSizeKeepingCentre(switchWidth, switchHeight);
+
+        const auto trackRadius = tokens.pillToggles ? switchHeight * 0.5f
+                                                    : tokens.cornerRadius;
+
+        auto trackFill = on ? tokens.accent : tokens.paper2;
+
+        if (shouldDrawButtonAsDown)
+            trackFill = trackFill.darker(0.08f);
+        else if (shouldDrawButtonAsHighlighted)
+            trackFill = on ? trackFill.brighter(0.08f) : tokens.paper;
+
+        g.setColour(trackFill);
+        g.fillRoundedRectangle(switchArea, trackRadius);
+        g.setColour(tokens.ink);
+        g.drawRoundedRectangle(switchArea, trackRadius, tokens.borderWidth);
+
+        const auto knobSize = switchHeight - 4.0f;
+        const auto knobX = on ? switchArea.getRight() - knobSize - 2.0f
+                              : switchArea.getX() + 2.0f;
+        auto knob = juce::Rectangle<float>(knobX, switchArea.getCentreY() - knobSize * 0.5f,
+                                           knobSize, knobSize);
+
+        g.setColour(on ? tokens.paper : tokens.ink);
+        g.fillRoundedRectangle(knob, tokens.pillToggles ? knobSize * 0.5f : 1.5f);
+
+        g.setColour(button.isEnabled() ? tokens.ink : tokens.dimInk);
+        g.setFont(uiLabelFont());
+        g.drawText(button.getButtonText().toUpperCase(), bounds,
+                   juce::Justification::centredLeft, false);
 
         if (button.hasKeyboardFocus(true))
-            drawKeyboardFocusRing(g, button.getLocalBounds().toFloat());
+            drawFocusRing(g, button.getLocalBounds().toFloat());
     }
 
     void CrushJointsLookAndFeel::drawComboBox(juce::Graphics& g,
@@ -197,42 +346,114 @@ namespace CrushJoints
         juce::ignoreUnused(buttonX, buttonY, buttonW, buttonH);
 
         auto bounds = juce::Rectangle<int>(0, 0, width, height).toFloat().reduced(1.0f);
-        g.setColour(isButtonDown ? panelLight : panel);
-        g.fillRoundedRectangle(bounds, 4.0f);
-        g.setColour(outline);
-        g.drawRoundedRectangle(bounds, 4.0f, 1.0f);
+        g.setColour(isButtonDown ? tokens.paper2 : tokens.paper);
+        g.fillRoundedRectangle(bounds, tokens.buttonRadius);
+        g.setColour(tokens.ink);
+        g.drawRoundedRectangle(bounds, tokens.buttonRadius, tokens.borderWidth);
 
-        const auto arrow = juce::Rectangle<float>(static_cast<float>(width) - 20.0f, 0.0f, 14.0f, static_cast<float>(height));
+        const auto arrow = juce::Rectangle<float>(static_cast<float>(width) - 20.0f, 0.0f,
+                                                  14.0f, static_cast<float>(height));
         juce::Path path;
         path.addTriangle(arrow.getX(), arrow.getCentreY() - 2.0f,
                          arrow.getRight(), arrow.getCentreY() - 2.0f,
                          arrow.getCentreX(), arrow.getCentreY() + 4.0f);
-        g.setColour(box.isEnabled() ? accent : dimText);
+        g.setColour(box.isEnabled() ? tokens.accent : tokens.dimInk);
         g.fillPath(path);
 
         if (box.hasKeyboardFocus(true))
-            drawKeyboardFocusRing(g, bounds);
+            drawFocusRing(g, bounds);
+    }
+
+    juce::Font CrushJointsLookAndFeel::getComboBoxFont(juce::ComboBox&)
+    {
+        return uiLabelFont(10.5f);
     }
 
     void CrushJointsLookAndFeel::drawGroupComponentOutline(juce::Graphics& g,
                                                            int width, int height,
-                                                           const juce::String& componentText,
+                                                           const juce::String& text,
                                                            const juce::Justification&,
-                                                           juce::GroupComponent&)
+                                                           juce::GroupComponent& group)
     {
-        auto bounds = juce::Rectangle<int>(0, 0, width, height).toFloat().reduced(1.0f);
+        auto bounds = juce::Rectangle<int>(0, 0, width, height).toFloat();
+        const bool bypassed = static_cast<bool>(group.getProperties()["bypassed"]);
 
-        g.setColour(panel);
-        g.fillRoundedRectangle(bounds, 6.0f);
-        g.setColour(outline);
-        g.drawRoundedRectangle(bounds, 6.0f, 1.0f);
+        g.setColour(tokens.paper);
+        g.fillRoundedRectangle(bounds, tokens.cornerRadius);
+        g.setColour(tokens.ink);
+        g.drawRoundedRectangle(bounds.reduced(tokens.borderWidth * 0.5f),
+                               tokens.cornerRadius, tokens.borderWidth);
 
-        if (componentText.isNotEmpty())
+        if (bypassed)
         {
-            g.setColour(accent);
-            g.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
-            g.drawText(componentText, bounds.removeFromTop(20.0f).withTrimmedLeft(10.0f),
-                       juce::Justification::centredLeft, true);
+            juce::Graphics::ScopedSaveState state(g);
+            juce::Path clip;
+            clip.addRoundedRectangle(bounds, tokens.cornerRadius);
+            g.reduceClipRegion(clip);
+
+            if (tokens.grain)
+            {
+                g.setColour(tokens.ink.withAlpha(0.40f));
+                for (float y = bounds.getY(); y < bounds.getBottom(); y += 5.0f)
+                    for (float x = bounds.getX() + 2.0f; x < bounds.getRight(); x += 5.0f)
+                        g.fillEllipse(x, y, 1.1f, 1.1f);
+            }
+            else
+            {
+                g.setColour(tokens.dim.withAlpha(0.28f));
+                for (float x = bounds.getX() - bounds.getHeight();
+                     x < bounds.getRight(); x += 7.0f)
+                {
+                    g.drawLine(x, bounds.getBottom(),
+                               x + bounds.getHeight(), bounds.getY(), 1.0f);
+                }
+            }
         }
+
+        if (text.isNotEmpty())
+        {
+            g.setFont(uiModuleTitleFont());
+            const auto title = text.toUpperCase();
+
+            if (tokens.titleChip)
+            {
+                const auto textWidth = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), title);
+                auto chip = juce::Rectangle<float>(10.0f, 6.0f, textWidth + 10.0f, 16.0f);
+
+                g.setColour(bypassed ? tokens.dim : tokens.ink);
+                g.fillRoundedRectangle(chip, 1.0f);
+                g.setColour(tokens.paper);
+                g.drawText(title, chip, juce::Justification::centred, false);
+            }
+            else
+            {
+                g.setColour(bypassed ? tokens.dimInk : tokens.ink);
+                g.drawText(title, 11, 6, width - 22, 16,
+                           juce::Justification::centredLeft, false);
+            }
+        }
+    }
+
+    void CrushJointsLookAndFeel::drawLabel(juce::Graphics& g, juce::Label& label)
+    {
+        if (static_cast<bool>(label.getProperties()["valueBox"]))
+        {
+            auto bounds = label.getLocalBounds().toFloat().reduced(1.0f);
+
+            if (tokens.boxedValues)
+            {
+                g.setColour(tokens.paper);
+                g.fillRoundedRectangle(bounds, tokens.cornerRadius);
+                g.setColour(tokens.ink);
+                g.drawRoundedRectangle(bounds, tokens.cornerRadius, 2.0f);
+            }
+
+            g.setColour(label.isEnabled() ? tokens.ink : tokens.dimInk);
+            g.setFont(uiValueFont());
+            g.drawText(label.getText(), bounds, juce::Justification::centred, false);
+            return;
+        }
+
+        LookAndFeel_V4::drawLabel(g, label);
     }
 }

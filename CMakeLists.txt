@@ -70,6 +70,7 @@ target_sources(CrushJoints
         Source/GUI/LockButton.cpp
         Source/GUI/ChainStrip.cpp
         Source/GUI/LevelMeter.cpp
+        Source/GUI/ModuleFoot.cpp
         Source/DSP/Oversampler.cpp
         Source/DSP/Distortion.cpp
         Source/DSP/LadderFilter.cpp
@@ -152,6 +153,7 @@ if(CRUSHJOINTS_BUILD_TESTS)
             Source/GUI/LockButton.cpp
             Source/GUI/ChainStrip.cpp
             Source/GUI/LevelMeter.cpp
+            Source/GUI/ModuleFoot.cpp
             Source/DSP/Distortion.cpp
             Source/DSP/LadderFilter.cpp
             Source/DSP/Compressor.cpp

@@ -8,6 +8,8 @@
 #include "GUI/KnobSlider.h"
 #include "GUI/ChainStrip.h"
 #include "GUI/RandomizeButton.h"
+#include "GUI/ModuleFoot.h"
+#include "GUI/FooterBar.h"
 
 using CrushJointsLookAndFeel = CrushJoints::CrushJointsLookAndFeel;
 using LockButton = CrushJoints::LockButton;
@@ -30,7 +32,13 @@ private:
     class ContentComponent : public juce::Component
     {
     public:
+        explicit ContentComponent(CrushJointsAudioProcessorEditor& ownerToUse)
+            : owner(ownerToUse) {}
+
         void paint(juce::Graphics& g) override;
+
+    private:
+        CrushJointsAudioProcessorEditor& owner;
     };
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -39,9 +47,15 @@ private:
     void updateModuleVisuals();
     void updateMeters();
     void updateGainMatchLabel();
+    void updateMidiLearnHighlight();
     void showKnobMenu(CrushJoints::KnobSlider& slider, const juce::String& parameterID);
+    void showValueEntry(CrushJoints::KnobSlider& slider);
     void applyKnobDragMode();
     void layoutContent();
+    void applyUiStyle();
+    void refreshThemeColours();
+    void updateFooterStatus();
+    void paintContentBackground(juce::Graphics& g);
 
     void addToContent(juce::Component& component) { contentComponent.addAndMakeVisible(component); }
     void showSavePresetDialog();
@@ -63,9 +77,10 @@ private:
     juce::ComboBox presetBox;
     juce::TextButton savePresetButton;
     juce::TextButton deletePresetButton;
+    juce::TextButton styleButton;
     CrushJoints::RandomizeButton randomizeButton;
 
-    juce::Label valueReadout;
+    CrushJoints::FooterBar footerBar;
     CrushJoints::ChainStrip chainStrip;
     CrushJoints::LevelMeter inputMeter;
     CrushJoints::LevelMeter outputMeter;
@@ -73,6 +88,7 @@ private:
     // GUI Components
     juce::GroupComponent gainGroup;
     juce::Label inputTrimLabel;
+    juce::Label inputTrimValue;
     CrushJoints::KnobSlider inputTrimSlider;
     juce::ToggleButton gainMatchButton;
     juce::Label gainMatchLabel;
@@ -80,6 +96,8 @@ private:
     juce::GroupComponent distortionGroup;
     juce::Label tubeLabel;
     juce::Label mechLabel;
+    juce::Label tubeValue;
+    juce::Label mechValue;
     CrushJoints::KnobSlider tubeSlider;
     CrushJoints::KnobSlider mechSlider;
     LockButton tubeLock;
@@ -89,6 +107,8 @@ private:
     juce::GroupComponent filterGroup;
     juce::Label cutoffLabel;
     juce::Label resLabel;
+    juce::Label cutoffValue;
+    juce::Label resValue;
     CrushJoints::KnobSlider cutoffSlider;
     CrushJoints::KnobSlider resSlider;
     LockButton cutoffLock;
@@ -97,6 +117,7 @@ private:
 
     juce::GroupComponent compressorGroup;
     juce::Label amountLabel;
+    juce::Label amountValue;
     CrushJoints::KnobSlider amountSlider;
     LockButton amountLock;
     juce::ToggleButton phatButton;
@@ -106,6 +127,8 @@ private:
     juce::GroupComponent metersGroup;
     juce::Label volumeLabel;
     juce::Label mixLabel;
+    juce::Label volumeValue;
+    juce::Label mixValue;
     CrushJoints::KnobSlider volumeSlider;
     CrushJoints::KnobSlider mixSlider;
     LockButton volumeLock;
@@ -125,6 +148,21 @@ private:
     std::unique_ptr<ButtonAttachment> gainMatchAttachment;
     std::unique_ptr<ButtonAttachment> tubeOnAttachment, lpfOnAttachment;
     std::unique_ptr<ButtonAttachment> phatAttachment, compOnAttachment, masterOnAttachment;
+
+    CrushJoints::ModuleFoot gainFoot;
+    CrushJoints::ModuleFoot distortionFoot;
+    CrushJoints::ModuleFoot filterFoot;
+    CrushJoints::ModuleFoot compressorFoot;
+    CrushJoints::ModuleFoot masterFoot;
+
+    CrushJoints::UiStyle appliedStyle = CrushJoints::UiStyle::risograph;
+    juce::Slider* midiLearnSlider = nullptr;
+    juce::Image grainImage;
+    juce::Rectangle<int> headerRule;
+    juce::Rectangle<int> chainRule;
+    juce::Rectangle<int> headerDivider;
+    std::array<juce::Rectangle<int>, 6> moduleBounds {};
+    std::array<juce::Rectangle<int>, 5> moduleDividers {};
 
     bool updatingPresetBox = false;
 

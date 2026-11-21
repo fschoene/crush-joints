@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CrushJoints — prototype (Direction A — default skin)</title>
+<style>
+  /* ============================================================
+     CrushJoints prototype — ONE layout, TWO skins.
+     Every box metric below is skin-independent, so switching
+     Style only repaints (colour / radius / type / shadow) and
+     never reflows. Only box-shadow and radius differ per skin.
+     ============================================================ */
+  :root{
+    /* shared geometry — identical in both skins */
+    --fs-label:10px; --fs-value:12px; --fs-brand:20px; --track:.08em;
+    --pad:10px; --gap:6px;
+    --header-h:34px; --chain-h:30px; --foot-h:40px; --footer-h:26px;
+    --knob-big:84px; --knob-sm:48px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+
+  /* ---------------- SKIN A — neo-brutalist risograph ---------------- */
+  body.skin-a{
+    --paper:#F3EEE2; --paper-2:#EAE3D2; --ink:#17140F;
+    --accent:#FF5A1F; --clip:#E4002B; --ok:#1E8A5A; --warn:#E8A400;
+    --dim:#8A8072; --dim-ink:#B7AE9C;
+    --r:2px; --r-btn:2px; --r-pill:2px; --bw:3px;
+    --rule-h:3px; --rule-op:1; --grid-op:.35;
+    --shadow:4px 4px 0 var(--ink); --card-shadow:4px 4px 0 var(--ink);
+    --knob-fill:var(--paper); --knob-ring:3px; --knob-needle:var(--ink);
+    --grain:0;
+    --font-display:"Arial Black","Archivo Black",Impact,sans-serif;
+    --font-ui:"Helvetica Neue",Arial,sans-serif;
+  }
+  /* ---------------- SKIN F — risograph duotone ---------------- */
+  body.skin-f{
+    --paper:#F3EDE0; --paper-2:#E9E1CE; --ink:#2B3A8F;
+    --accent:#F06A4D; --clip:#B3123C; --ok:#1E8A5A; --warn:#E8A400;
+    --dim:#9AA0C9; --dim-ink:#B7BEDC;
+    --r:6px; --r-btn:999px; --r-pill:999px; --bw:2px;
+    --rule-h:3px; --rule-op:.28; --grid-op:.32;
+    --shadow:6px 6px 0 rgba(43,58,143,.16); --card-shadow:6px 6px 0 rgba(43,58,143,.16);
+    --knob-fill:var(--ink); --knob-ring:0px; --knob-needle:#F3EDE0;
+    --grain:1;
+    --font-display:"Arial Black","Archivo Black",Impact,sans-serif;
+    --font-ui:"Helvetica Neue",Arial,sans-serif;
+  }
+
+  body{background:#c9c2b2;font-family:var(--font-ui);color:var(--ink);
+       display:flex;flex-direction:column;align-items:center;gap:26px;padding:26px}
+
+  /* ===================== WINDOW (860 x 440) ===================== */
+  .plugin{width:860px;height:440px;background:var(--paper);
+    border:3px solid var(--ink);border-radius:var(--r);
+    padding:12px;display:flex;flex-direction:column;gap:var(--gap);
+    position:relative;overflow:hidden;box-shadow:var(--shadow)}
+  .grain::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+    background-image:radial-gradient(var(--ink) .5px,transparent .6px);background-size:4px 4px;
+    opacity:calc(.05 * var(--grain));mix-blend-mode:multiply}
+
+  /* horizontal grid rules */
+  .rule{height:var(--rule-h);background:var(--ink);opacity:var(--rule-op);flex:0 0 auto;border-radius:1px}
+
+  /* ---- header ---- */
+  .hdr{display:flex;align-items:center;height:var(--header-h);gap:8px;flex:0 0 auto}
+  .hdr > :not(.spacer){flex:0 0 auto}
+  .brand{width:160px;font-family:var(--font-display);font-size:var(--fs-brand);line-height:1;
+         letter-spacing:-.01em;color:var(--ink)}
+  .grp{display:flex;align-items:center;gap:6px}
+  .vdiv{width:1px;height:22px;background:var(--ink);opacity:.3;margin:0 3px}
+  .spacer{flex:1 1 auto}
+  .lbl{font-size:var(--fs-label);font-weight:700;letter-spacing:var(--track);text-transform:uppercase}
+
+  .btn{height:30px;padding:0 10px;border:var(--bw) solid var(--ink);border-radius:var(--r-btn);
+       background:var(--paper);color:var(--ink);font-family:var(--font-ui);font-weight:700;
+       font-size:11px;letter-spacing:var(--track);text-transform:uppercase;cursor:pointer;
+       display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+  .btn:hover{background:var(--paper-2)}
+  .btn:disabled,.btn.is-disabled{color:var(--dim-ink);border-color:var(--dim-ink);cursor:default}
+  .ab-btn{width:28px;padding:0}
+  .ab-btn.on{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+  .btn.copy{width:48px}
+  .combo{width:146px;height:30px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;
+    gap:8px;background:var(--paper);border:var(--bw) solid var(--ink);border-radius:var(--r-btn);
+    font-weight:700;font-size:11px;letter-spacing:var(--track);color:var(--ink);cursor:pointer;
+    white-space:nowrap;text-transform:uppercase}
+  .combo .caret{color:var(--accent)}
+  .btn.act{width:54px}
+  .style-btn{width:74px}
+  .style-btn .sw{display:inline-block;flex:0 0 auto;width:8px;height:8px;border-radius:2px;margin-right:5px;
+    background:var(--accent)}
+  .randomize{width:86px;background:var(--paper)}
+  body.skin-f .randomize{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+  .randomize.yolo{background:repeating-linear-gradient(45deg,var(--accent) 0 8px,var(--ink) 8px 16px);color:var(--paper)}
+
+  /* ---- chain ---- */
+  .chain{display:flex;align-items:center;gap:6px;height:var(--chain-h);flex:0 0 auto}
+  .chain-lbl{font-size:var(--fs-label);font-weight:700;letter-spacing:var(--track);
+    text-transform:uppercase;padding-right:2px}
+  .tag{height:26px;display:flex;align-items:center;gap:6px;padding:0 12px;border:var(--bw) solid var(--ink);
+    border-radius:var(--r-pill);font-weight:700;font-size:12px;letter-spacing:var(--track);
+    text-transform:uppercase;background:var(--paper);cursor:grab}
+  .tag.on{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+  .tag.fixed{border-style:dashed;color:var(--dim);border-color:var(--dim);cursor:default;gap:4px}
+  /* fixed tag widths so border-width differences cannot shift the row */
+  .chain .tag{justify-content:center}
+  .chain .tag:nth-child(2){width:74px}
+  .chain .tag:nth-child(4){width:92px}
+  .chain .tag:nth-child(6){width:74px}
+  .chain .tag:nth-child(8){width:128px}
+  .chain .tag:nth-child(10){width:92px}
+  .grip{width:6px;height:12px;flex:0 0 auto;opacity:.75;
+    background-image:radial-gradient(var(--ink) 1px,transparent 1.3px);background-size:3px 4px}
+  .tag.on .grip,.tag.fixed .grip{background-image:radial-gradient(currentColor 1px,transparent 1.3px)}
+  .arrow{color:var(--accent);font-weight:700}
+  .chain-hint{font-size:9px;letter-spacing:var(--track);text-transform:uppercase;color:var(--dim);white-space:nowrap}
+
+  /* ---- modules ---- */
+  .modules{display:flex;gap:8px;flex:1 1 auto;min-height:0}
+  .mod{position:relative;border:var(--bw) solid var(--ink);border-radius:var(--r);
+    background:var(--paper);padding:26px var(--pad) var(--pad);display:flex;flex-direction:column;
+    flex:1 1 0;min-width:0}
+  /* vertical grid dividers between columns */
+  .mod:not(:first-child)::before{content:"";position:absolute;left:-5px;top:0;bottom:0;
+    width:var(--rule-h);background:var(--ink);opacity:var(--grid-op);border-radius:1px}
+  .mod.gain{flex:1.12 1 0}
+  .mod.levels{flex:0 0 86px;flex-direction:row;gap:8px;justify-content:center;align-items:stretch;
+    padding-top:26px}
+  .mod-title{position:absolute;top:6px;left:10px;display:inline-flex;align-items:center;
+    font-weight:700;font-size:11px;letter-spacing:var(--track);
+    text-transform:uppercase;color:var(--ink)}
+  body.skin-a .mod-title{background:var(--ink);color:var(--paper);box-shadow:0 0 0 4px var(--ink)}
+  /* F uses a 1px thinner module border; pad 1px more so inner content aligns exactly with A */
+  body.skin-f .mod{padding:27px 11px 11px}
+  body.skin-f .mod-title{top:7px;left:11px}
+
+  .mod.off .knob,.mod.off .knob-lbl,.mod.off .knob-val,.mod.off .foot,.mod.off .status,
+  .mod.off .lock{opacity:.3}
+  .mod.off .mod-title{color:var(--dim)}
+  .mod.off::after{content:"";position:absolute;inset:0;border-radius:var(--r);pointer-events:none;
+    background-image:repeating-linear-gradient(45deg,transparent 0 6px,var(--dim) 6px 7px);opacity:.28}
+  body.skin-f .mod.off::after{background-image:radial-gradient(var(--ink) 1px,transparent 1.1px);
+    background-size:5px 5px;opacity:.4}
+
+  /* ---- knob ---- */
+  .knob-wrap{display:flex;flex-direction:column;align-items:center;gap:5px;flex:1 1 auto;
+    justify-content:center;min-height:0}
+  .knob-row{display:flex;gap:6px;align-items:flex-end}
+  .knob-cell{display:flex;flex-direction:column;align-items:center;gap:4px}
+  .knob{position:relative;border-radius:50%;background:var(--knob-fill);
+    border:var(--knob-ring) solid var(--ink);flex:0 0 auto}
+  .knob.big{width:var(--knob-big);height:var(--knob-big)}
+  .knob.sm{width:var(--knob-sm);height:var(--knob-sm)}
+  .knob::before{content:"";position:absolute;inset:-4px;border-radius:50%;
+    background:conic-gradient(from 225deg,var(--accent) 0 calc(var(--val,.5) * 270deg),
+      transparent calc(var(--val,.5) * 270deg));
+    -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 6px));
+            mask:radial-gradient(farthest-side,transparent calc(100% - 8px),#000 calc(100% - 6px))}
+  .knob::after{content:"";position:absolute;left:50%;top:50%;width:3px;height:32%;
+    background:var(--knob-needle);border-radius:2px;transform-origin:50% 100%;
+    transform:translate(-50%,-100%) rotate(calc(-135deg + var(--val,.5) * 270deg))}
+  .knob-lbl-row{display:flex;align-items:center;gap:4px}
+  .knob-lbl{font-size:9px;font-weight:700;letter-spacing:var(--track);text-transform:uppercase}
+  .knob-val{font-size:var(--fs-value);font-weight:700;font-variant-numeric:tabular-nums;
+    border:2px solid var(--ink);border-radius:var(--r);padding:1px 6px;min-width:60px;text-align:center;
+    white-space:nowrap;background:var(--paper)}
+  body.skin-f .knob-val{border-color:transparent;background:transparent}
+  .knob.focus{outline:var(--bw) dashed var(--accent);outline-offset:4px}
+  .knob.learn{outline:var(--bw) solid var(--accent);outline-offset:4px;animation:pulse 1s steps(2,end) infinite}
+  @keyframes pulse{50%{outline-color:var(--ink)}}
+  .lock{position:relative;width:12px;height:11px;border:2px solid var(--ink);
+    border-radius:2px;background:var(--paper);cursor:pointer;flex:0 0 auto}
+  .lock::before{content:"";position:absolute;left:2px;top:-5px;width:5px;height:6px;border:2px solid var(--ink);
+    border-bottom:0;border-radius:3px 3px 0 0}
+  .lock.on{background:var(--ink)}
+  .lock.on::after{content:"";position:absolute;left:3px;top:2px;width:3px;height:4px;background:var(--paper)}
+
+  /* ---- toggles ---- */
+  .row{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:4px}
+  .row.between{justify-content:space-between}
+  .toggle{width:44px;height:22px;border:var(--bw) solid var(--ink);border-radius:var(--r-pill);
+    background:var(--paper);position:relative;cursor:pointer;flex:0 0 auto}
+  .toggle::after{content:"";position:absolute;top:0;left:0;width:50%;height:100%;border-radius:var(--r-pill);
+    background:var(--ink)}
+  .toggle.on{background:var(--accent);border-color:var(--ink)}
+  .toggle.on::after{left:50%;background:var(--paper)}
+  .toggle-lbl{font-size:var(--fs-label);font-weight:700;letter-spacing:var(--track);text-transform:uppercase}
+  .status{font-size:9px;font-weight:700;letter-spacing:var(--track);text-transform:uppercase;color:var(--dim)}
+
+  /* ---- module foot strip (same height in both skins) ---- */
+  .foot{height:var(--foot-h);flex:0 0 auto;margin-top:auto;position:relative}
+  .foot-a{align-self:stretch;
+    background-image:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 7px);
+    opacity:.35}
+  .foot-f{width:100%;height:var(--foot-h);color:var(--ink);overflow:visible}
+  body.skin-a .foot-f{display:none}
+  body.skin-f .foot-a{display:none}
+  .foot-f .coral{stroke:var(--accent);fill:var(--accent)}
+  .foot-f .bar{fill:var(--accent);transform-origin:center bottom;animation:gr 1.6s ease-in-out infinite}
+  .foot-f .bar:nth-child(2){animation-delay:.1s}
+  .foot-f .bar:nth-child(3){animation-delay:.2s}
+  .foot-f .bar:nth-child(4){animation-delay:.3s}
+  .foot-f .bar:nth-child(5){animation-delay:.4s}
+  @keyframes gr{50%{transform:scaleY(.55)}}
+  .foot-f .wave{stroke-dasharray:6 4;animation:flow 1.2s linear infinite}
+  @keyframes flow{to{stroke-dashoffset:-40}}
+  .foot-f .dots{animation:bloom 2.4s ease-in-out infinite}
+  @keyframes bloom{50%{opacity:.45}}
+
+  /* ---- meters ---- */
+  .meter-col{display:flex;flex-direction:column;align-items:center;gap:4px;flex:1 1 0}
+  .meter{width:24px;flex:1 1 auto;border:var(--bw) solid var(--ink);border-radius:var(--r);
+    background:var(--paper);display:flex;flex-direction:column-reverse;gap:2px;padding:2px;min-height:0}
+  body.skin-f .meter{padding:3px}  /* compensate the thinner border so bars match A exactly */
+  .seg{height:5px;border-radius:1px;background:var(--accent);flex:0 0 auto}
+  .seg.off{background:transparent}
+  .seg.clip{background:var(--clip)}
+  .meter-lbl{font-size:9px;font-weight:700;letter-spacing:var(--track)}
+
+  /* ---- footer ---- */
+  .ftr{height:var(--footer-h);display:flex;align-items:center;gap:8px;border:3px solid var(--ink);
+    border-radius:var(--r);padding:0 10px;font-weight:700;font-size:12px;letter-spacing:var(--track);
+    text-transform:uppercase;flex:0 0 auto}
+  .ftr .spacer{flex:1;border-top:2px solid var(--ink);height:0;opacity:.3}
+  .ftr .tagline{color:var(--accent)}
+
+  /* ===================== STATE GALLERY ===================== */
+  .gallery{width:860px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .card{border:var(--bw) solid var(--ink);border-radius:var(--r);background:var(--paper);padding:12px;
+    box-shadow:var(--card-shadow)}
+  .card h3{font-family:var(--font-display);font-size:13px;margin-bottom:2px;color:var(--ink)}
+  .card p{font-size:10px;color:var(--dim);margin-bottom:10px;line-height:1.4}
+  .demo{display:flex;align-items:center;gap:14px;min-height:64px}
+</style>
+</head>
+<body class="skin-a">
+
+<div class="plugin grain" id="plugin" role="img" aria-label="CrushJoints full window">
+  <header class="hdr">
+    <div class="brand">CRUSHJOINTS</div>
+
+    <div class="grp ab">
+      <span class="lbl">A/B</span>
+      <button class="btn ab-btn on">A</button>
+      <button class="btn ab-btn">B</button>
+      <button class="btn copy">A&nbsp;→&nbsp;B</button>
+    </div>
+    <span class="vdiv"></span>
+
+    <div class="grp preset">
+      <span class="lbl">Patch</span>
+      <button class="combo">American Crunch <span class="caret">▾</span></button>
+      <button class="btn act">Save…</button>
+      <button class="btn act is-disabled">Delete</button>
+    </div>
+
+    <span class="spacer"></span>
+    <button class="btn style-btn"><span class="sw"></span>Style</button>
+    <button class="btn randomize">Randomize</button>
+  </header>
+
+  <div class="rule"></div>
+
+  <div class="chain">
+    <span class="chain-lbl">Chain</span>
+    <div class="tag on"><span class="grip"></span>Mech</div>
+    <span class="arrow">→</span>
+    <div class="tag"><span class="grip"></span>Filter</div>
+    <span class="arrow">→</span>
+    <div class="tag"><span class="grip"></span>Tube</div>
+    <span class="arrow">→</span>
+    <div class="tag"><span class="grip"></span>Compressor</div>
+    <span class="arrow">→</span>
+    <div class="tag fixed"><span class="grip"></span>Master</div>
+    <span class="spacer"></span>
+    <span class="chain-hint">drag to reorder</span>
+  </div>
+
+  <div class="rule"></div>
+
+  <div class="modules">
+    <!-- GAIN -->
+    <section class="mod gain">
+      <div class="mod-title">Gain</div>
+      <div class="knob-wrap">
+        <div class="knob-cell">
+          <div class="knob big" style="--val:.5"></div>
+          <div class="knob-lbl">Input</div>
+          <div class="knob-val">0.0</div>
+        </div>
+      </div>
+      <div class="row between"><span class="toggle-lbl">Match</span><span class="toggle"></span></div>
+      <div class="row"><span class="status">Match off</span></div>
+      <div class="foot foot-a"></div>
+      <svg class="foot-f" viewBox="0 0 120 40" preserveAspectRatio="none">
+        <polyline class="wave" points="0,20 6,20 10,8 14,32 18,14 22,26 26,18 30,22 34,10 38,30 42,20 46,20 50,12 54,28 58,16 62,24 66,20 70,20 74,14 78,26 82,18 86,22 90,20 96,20 100,10 104,30 108,20 120,20"
+          fill="none" stroke="currentColor" stroke-width="2"/>
+      </svg>
+    </section>
+
+    <!-- DISTORTION -->
+    <section class="mod">
+      <div class="mod-title">Distortion</div>
+      <div class="knob-wrap">
+        <div class="knob-row">
+          <div class="knob-cell"><div class="knob sm" style="--val:.62"></div>
+            <div class="knob-lbl-row"><span class="knob-lbl">Tube</span><span class="lock"></span></div>
+            <div class="knob-val">1.00</div></div>
+          <div class="knob-cell"><div class="knob sm" style="--val:.28"></div>
+            <div class="knob-lbl-row"><span class="knob-lbl">Mech</span><span class="lock"></span></div>
+            <div class="knob-val">0.28</div></div>
+        </div>
+      </div>
+      <div class="row"><span class="toggle on"></span><span class="toggle-lbl">On</span></div>
+      <div class="foot foot-a"></div>
+      <svg class="foot-f" viewBox="0 0 120 40">
+        <line x1="4" y1="36" x2="116" y2="36" stroke="currentColor" stroke-width="1" opacity=".35"/>
+        <path d="M4,34 C40,34 38,6 60,6 C82,6 80,34 116,34" fill="none" stroke="currentColor" stroke-width="2"/>
+      </svg>
+    </section>
+
+    <!-- FILTER -->
+    <section class="mod">
+      <div class="mod-title">Filter</div>
+      <div class="knob-wrap">
+        <div class="knob-row">
+          <div class="knob-cell"><div class="knob sm" style="--val:.74"></div>
+            <div class="knob-lbl-row"><span class="knob-lbl">Cutoff</span><span class="lock"></span></div>
+            <div class="knob-val">16.0 kHz</div></div>
+          <div class="knob-cell"><div class="knob sm" style="--val:.48"></div>
+            <div class="knob-lbl-row"><span class="knob-lbl">Res</span><span class="lock"></span></div>
+            <div class="knob-val">0.48</div></div>
+        </div>
+      </div>
+      <div class="row"><span class="toggle on"></span><span class="toggle-lbl">On</span></div>
+      <div class="foot foot-a"></div>
+      <svg class="foot-f" viewBox="0 0 120 40">
+        <line x1="4" y1="36" x2="116" y2="36" stroke="currentColor" stroke-width="1" opacity=".35"/>
+        <path d="M4,30 L44,30 C54,30 56,6 62,6 C68,6 72,34 116,36" fill="none" stroke="currentColor" stroke-width="2"/>
+      </svg>
+    </section>
+
+    <!-- COMPRESSOR -->
+    <section class="mod">
+      <div class="mod-title">Compressor</div>
+      <div class="knob-wrap">
+        <div class="knob-cell"><div class="knob big" style="--val:.82"></div>
+          <div class="knob-lbl-row"><span class="knob-lbl">Amount</span><span class="lock"></span></div>
+          <div class="knob-val">0.82</div></div>
+      </div>
+      <div class="row"><span class="toggle on"></span><span class="toggle-lbl">On</span></div>
+      <div class="row"><span class="toggle on"></span><span class="toggle-lbl">Phat</span></div>
+      <div class="foot foot-a"></div>
+      <svg class="foot-f" viewBox="0 0 120 40">
+        <rect class="bar" x="14" y="10" width="12" height="26" rx="2"/>
+        <rect class="bar" x="34" y="16" width="12" height="20" rx="2"/>
+        <rect class="bar" x="54" y="22" width="12" height="14" rx="2"/>
+        <rect class="bar" x="74" y="26" width="12" height="10" rx="2"/>
+        <rect class="bar" x="94" y="30" width="12" height="6" rx="2"/>
+      </svg>
+    </section>
+
+    <!-- MASTER -->
+    <section class="mod">
+      <div class="mod-title">Master</div>
+      <div class="knob-wrap">
+        <div class="knob-row">
+          <div class="knob-cell"><div class="knob sm" style="--val:.34"></div>
+            <div class="knob-lbl-row"><span class="knob-lbl">Volume</span><span class="lock"></span></div>
+            <div class="knob-val">-10.1</div></div>
+          <div class="knob-cell"><div class="knob sm" style="--val:1"></div>
+            <div class="knob-lbl-row"><span class="knob-lbl">Mix</span><span class="lock"></span></div>
+            <div class="knob-val">1.00</div></div>
+        </div>
+      </div>
+      <div class="row"><span class="toggle on"></span><span class="toggle-lbl">On</span></div>
+      <div class="foot foot-a"></div>
+      <svg class="foot-f dots" viewBox="0 0 120 40">
+        <g class="coral">
+          <circle cx="20" cy="30" r="2"/><circle cx="30" cy="24" r="2.4"/><circle cx="40" cy="28" r="2"/>
+          <circle cx="50" cy="18" r="2.8"/><circle cx="60" cy="24" r="2.2"/><circle cx="70" cy="14" r="3"/>
+          <circle cx="80" cy="22" r="2.4"/><circle cx="90" cy="16" r="2.6"/><circle cx="100" cy="26" r="2"/>
+          <circle cx="36" cy="34" r="1.6"/><circle cx="66" cy="32" r="1.8"/><circle cx="86" cy="32" r="1.6"/>
+        </g>
+      </svg>
+    </section>
+
+    <!-- LEVELS -->
+    <section class="mod levels">
+      <div class="mod-title">Levels</div>
+      <div class="meter-col"><span class="meter-lbl">In</span>
+        <div class="meter">
+          <span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span>
+          <span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span>
+          <span class="seg"></span><span class="seg"></span><span class="seg off"></span><span class="seg off"></span>
+        </div>
+        <span class="meter-lbl">-60</span></div>
+      <div class="meter-col"><span class="meter-lbl">Out</span>
+        <div class="meter">
+          <span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span>
+          <span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span>
+          <span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span>
+        </div>
+        <span class="meter-lbl">-60</span></div>
+    </section>
+  </div>
+
+  <footer class="ftr">
+    <span>Preset: American Crunch</span>
+    <span class="spacer"></span>
+    <span class="tagline">Ready</span>
+  </footer>
+</div>
+
+<!-- ===================== STATE GALLERY ===================== -->
+<div class="gallery">
+  <div class="card"><h3>MODULE OFF / BYPASSED</h3>
+    <p>Knobs, foot strip and illustration drop to 30%; the On switch keeps its accent.</p>
+    <div class="demo">
+      <section class="mod off" style="width:150px;height:70px;flex:none;padding-top:22px">
+        <div class="mod-title">Filter</div>
+        <div class="row" style="margin:0"><span class="toggle"></span><span class="toggle-lbl">On</span></div>
+      </section>
+    </div></div>
+
+  <div class="card"><h3>KEYBOARD FOCUS</h3>
+    <p>Dashed accent ring, offset 4&nbsp;px. Arrow keys adjust; Tab follows reading order.</p>
+    <div class="demo"><div class="knob big focus" style="--val:.6"></div><div class="knob-val">0.60</div></div></div>
+
+  <div class="card"><h3>CLIPPING</h3>
+    <p>Top meter segments turn the semantic clip colour (distinct from the accent) and latch until clicked.</p>
+    <div class="demo">
+      <div class="meter" style="height:64px">
+        <span class="seg off"></span><span class="seg off"></span><span class="seg off"></span>
+        <span class="seg clip"></span><span class="seg clip"></span><span class="seg"></span>
+        <span class="seg"></span><span class="seg"></span>
+      </div>
+      <span class="status" style="color:var(--clip)">Clip — click to reset</span>
+    </div></div>
+
+  <div class="card"><h3>MIDI-LEARN ARMED</h3>
+    <p>Solid accent ring pulses; the footer readout switches to "MIDI learn: move a CC".</p>
+    <div class="demo"><div class="knob sm learn" style="--val:.5"></div><span class="status">Learning…</span></div></div>
+
+  <div class="card"><h3>YOLO MODE</h3>
+    <p>Randomize becomes a hazard-striped button and the footer reports the active mode.</p>
+    <div class="demo"><button class="btn randomize yolo" style="margin:0;width:auto;padding:0 12px">Randomize · YOLO</button></div></div>
+
+  <div class="card"><h3>DISABLED / LOCKED</h3>
+    <p>Locked knob dims to the disabled ink with a filled padlock; Volume dims while Gain Match is on.</p>
+    <div class="demo">
+      <div style="position:relative;width:56px;height:56px">
+        <div class="knob sm" style="--val:.34;opacity:.35"></div>
+        <span class="lock on" style="position:absolute;top:2px;right:-6px"></span>
+      </div>
+      <span class="status">Locked · excluded from randomize</span>
+    </div></div>
+</div>
+
+<script>
+  /* Style switcher: toggles the skin class only. Layout metrics are shared,
+     so nothing reflows — this demonstrates "no jumping" between A and F. */
+  const styleBtn = document.querySelector('.style-btn');
+  styleBtn.addEventListener('click', () => {
+    document.body.classList.toggle('skin-a');
+    document.body.classList.toggle('skin-f');
+  });
+
+  /* ?shot=1 renders ONLY the 860x440 window, for headless capture. */
+  if (location.search.includes('shot')) {
+    const g = document.querySelector('.gallery'); if (g) g.remove();
+    document.body.style.cssText = 'padding:0;margin:0;gap:0;background:transparent;display:block';
+    const p = document.querySelector('.plugin'); if (p) p.style.boxShadow = 'none';
+  }
+</script>
+
+</body>
+</html>

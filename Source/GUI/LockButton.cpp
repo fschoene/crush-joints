@@ -14,11 +14,11 @@ namespace CrushJoints
                                  bool shouldDrawButtonAsHighlighted,
                                  bool shouldDrawButtonAsDown)
     {
-        auto bounds = getLocalBounds().toFloat().reduced(2.0f);
+        auto bounds = getLocalBounds().toFloat().reduced(1.5f);
         const bool locked = getToggleState();
 
-        auto colour = locked ? CrushJointsLookAndFeel::accent
-                             : CrushJointsLookAndFeel::dimText.withAlpha(0.75f);
+        auto colour = locked ? findColour(CrushJointsLookAndFeel::accentColourId)
+                             : findColour(CrushJointsLookAndFeel::inkColourId).withAlpha(0.8f);
 
         if (shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown)
             colour = colour.brighter(0.2f);
@@ -42,7 +42,7 @@ namespace CrushJoints
                           .reduced(bounds.getWidth() * 0.12f, 0.0f);
         g.fillRoundedRectangle(body, 2.0f);
 
-        g.setColour(CrushJointsLookAndFeel::background);
+        g.setColour(findColour(CrushJointsLookAndFeel::paperColourId));
         const auto keyholeSize = juce::jmax(1.5f, body.getWidth() * 0.16f);
         g.fillEllipse(body.getCentreX() - keyholeSize * 0.5f,
                       body.getCentreY() - keyholeSize * 0.5f,
@@ -50,7 +50,7 @@ namespace CrushJoints
 
         if (hasKeyboardFocus(true))
         {
-            g.setColour(CrushJointsLookAndFeel::accentBright);
+            g.setColour(findColour(CrushJointsLookAndFeel::accentBrightColourId));
             g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.0f), 3.0f, 2.0f);
         }
     }

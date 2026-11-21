@@ -42,6 +42,9 @@ namespace CrushJoints
         // Gain applied to the most recent sample, in dB (includes makeup).
         float getGainDb() const noexcept;
 
+        // Gain reduction relative to the makeup gain, in dB (<= 0).
+        float getGainReductionDb() const noexcept;
+
     private:
         struct Curve
         {

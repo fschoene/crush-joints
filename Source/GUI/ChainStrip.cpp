@@ -3,11 +3,6 @@
 
 namespace CrushJoints
 {
-    namespace
-    {
-        constexpr int kNumChips = kNumStages;
-    }
-
     ChainStrip::ChainStrip()
     {
         setTooltip("Drag a stage to reorder it. Master is always last. "
@@ -47,19 +42,31 @@ namespace CrushJoints
 
     juce::Rectangle<int> ChainStrip::chipBounds(int index) const
     {
-        auto area = getLocalBounds().reduced(3);
-        area.removeFromLeft(42); // "CHAIN" label
+        static constexpr int widths[] = { 74, 92, 74, 128, 92 };
+        constexpr int arrowWidth = 18;
+        constexpr int labelWidth = 42;
 
-        const int slotWidth = area.getWidth() / kNumChips;
-        auto chip = area.withX(area.getX() + index * slotWidth)
-                        .withWidth(slotWidth);
+        auto area = getLocalBounds().reduced(1);
+        int x = area.getX() + labelWidth;
 
-        return chip.reduced(2, 0);
+        for (int i = 0; i < kNumStages; ++i)
+        {
+            if (i == index)
+                return juce::Rectangle<int>(x, area.getY() + 2, widths[i], area.getHeight() - 4);
+
+            x += widths[i] + arrowWidth;
+        }
+
+        if (index == kNumStages)
+            return juce::Rectangle<int>(x, area.getY() + 2, widths[kNumStages],
+                                        area.getHeight() - 4);
+
+        return {};
     }
 
     int ChainStrip::chipAt(juce::Point<int> position) const
     {
-        for (int i = 0; i < kNumChips; ++i)
+        for (int i = 0; i < kNumStages; ++i)
             if (chipBounds(i).contains(position))
                 return i;
 
@@ -68,42 +75,97 @@ namespace CrushJoints
 
     void ChainStrip::paint(juce::Graphics& g)
     {
+        const auto paper = findColour(CrushJointsLookAndFeel::paperColourId);
+        const auto ink = findColour(CrushJointsLookAndFeel::inkColourId);
+        const auto accent = findColour(CrushJointsLookAndFeel::accentColourId);
+        const auto dim = findColour(CrushJointsLookAndFeel::dimColourId);
+        auto* lookAndFeel = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel());
+        const auto tokens = lookAndFeel != nullptr
+                                ? lookAndFeel->getTokens()
+                                : uiTokensForStyle(UiStyle::risograph);
+
         auto bounds = getLocalBounds().reduced(1);
 
-        g.setColour(CrushJointsLookAndFeel::panel);
-        g.fillRoundedRectangle(bounds.toFloat(), 3.0f);
-        g.setColour(CrushJointsLookAndFeel::outline);
-        g.drawRoundedRectangle(bounds.toFloat(), 3.0f, 1.0f);
+        g.setColour(dim);
+        g.setFont(uiLabelFont(9.5f));
+        g.drawText("CHAIN", bounds.removeFromLeft(42),
+                   juce::Justification::centredLeft, false);
 
-        auto labelArea = bounds.reduced(7, 0).removeFromLeft(34);
-        g.setColour(CrushJointsLookAndFeel::dimText);
-        g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
-        g.drawText("CHAIN", labelArea, juce::Justification::centredLeft, false);
-
-        for (int i = 0; i < kNumChips; ++i)
+        for (int i = 0; i < kNumStages; ++i)
         {
             const auto chip = chipBounds(i).toFloat();
+            const bool selected = i == selectedIndex;
             const bool isDragged = i == dragIndex;
             const bool isDropTarget = i == dropIndex && dragIndex >= 0 && dragIndex != dropIndex;
 
-            g.setColour(CrushJointsLookAndFeel::panelLight.withAlpha(isDragged ? 0.45f : 1.0f));
-            g.fillRoundedRectangle(chip, 3.0f);
+            g.setColour(selected ? accent : (isDragged ? tokens.paper2 : paper));
+            g.fillRoundedRectangle(chip, tokens.pillRadius);
+            g.setColour(isDropTarget ? accent : ink);
+            g.drawRoundedRectangle(chip, tokens.pillRadius,
+                                   isDropTarget ? 3.0f : tokens.borderWidth);
 
-            g.setColour(isDropTarget ? CrushJointsLookAndFeel::accentBright
-                                     : CrushJointsLookAndFeel::outline);
-            g.drawRoundedRectangle(chip, 3.0f, isDropTarget ? 2.0f : 1.0f);
+            // Grip dots.
+            g.setColour(selected ? paper.withAlpha(0.8f) : dim);
+            for (int row = 0; row < 3; ++row)
+                for (int col = 0; col < 2; ++col)
+                    g.fillEllipse(chip.getX() + 8.0f + static_cast<float>(col) * 3.0f,
+                                  chip.getCentreY() - 5.0f + static_cast<float>(row) * 4.0f,
+                                  1.5f, 1.5f);
 
-            if (hasKeyboardFocus(true) && i == selectedIndex)
+            g.setColour(selected ? paper : ink);
+            g.setFont(uiLabelFont(10.5f));
+            auto textArea = chip.toNearestInt().reduced(14, 0);
+            g.drawText(juce::String(stageDisplayName(order[static_cast<size_t>(i)])).toUpperCase(),
+                       textArea, juce::Justification::centred, false);
+
+            if (hasKeyboardFocus(true) && selected)
             {
-                g.setColour(CrushJointsLookAndFeel::accentBright);
-                g.drawRoundedRectangle(chip.reduced(1.0f), 3.0f, 2.0f);
+                juce::Path outline;
+                outline.addRoundedRectangle(chip.reduced(1.0f), tokens.pillRadius);
+                juce::Path dashed;
+                const float dashes[] = { 3.0f, 3.0f };
+                juce::PathStrokeType(1.5f).createDashedStroke(dashed, outline, dashes, 2);
+                g.setColour(accent);
+                g.fillPath(dashed);
             }
 
-            g.setColour(CrushJointsLookAndFeel::text);
-            g.setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
-            g.drawText(stageDisplayName(order[static_cast<size_t>(i)]),
-                       chip.toNearestInt(), juce::Justification::centred, false);
+            if (i < kNumStages - 1)
+            {
+                const auto from = chip.getRight() + 3.0f;
+                const auto to = static_cast<float>(chipBounds(i + 1).getX()) - 3.0f;
+                const auto y = chip.getCentreY();
+
+                g.setColour(accent);
+                g.drawLine(from, y, to - 3.0f, y, 1.8f);
+
+                juce::Path arrow;
+                arrow.addTriangle(to - 4.0f, y - 3.5f,
+                                  to, y,
+                                  to - 4.0f, y + 3.5f);
+                g.fillPath(arrow);
+            }
         }
+
+        const auto master = chipBounds(kNumStages).toFloat();
+        g.setColour(paper);
+        g.fillRoundedRectangle(master, tokens.pillRadius);
+        g.setColour(dim);
+        {
+            juce::Path outline;
+            outline.addRoundedRectangle(master, tokens.pillRadius);
+            juce::Path dashed;
+            const float dashes[] = { 4.0f, 4.0f };
+            juce::PathStrokeType(1.5f).createDashedStroke(dashed, outline, dashes, 2);
+            g.fillPath(dashed);
+        }
+        g.setFont(uiLabelFont(10.5f));
+        g.drawText("MASTER", master.toNearestInt().reduced(14, 0),
+                   juce::Justification::centred, false);
+
+        g.setColour(dim);
+        g.setFont(uiLabelFont(8.5f));
+        g.drawText("DRAG TO REORDER", bounds.removeFromRight(100),
+                   juce::Justification::centredRight, false);
     }
 
     void ChainStrip::mouseDown(const juce::MouseEvent& event)

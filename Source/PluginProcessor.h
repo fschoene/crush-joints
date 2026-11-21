@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "Common/UiStyle.h"
 #include <array>
 #include <atomic>
 #include "DSP/Distortion.h"
@@ -49,6 +50,17 @@ public:
     /** Current Gain Match correction in dB (0 when inactive). */
     float getGainMatchDb() const noexcept;
 
+    /** Recent raw-input samples for the Gain activity display, oldest first. */
+    static constexpr int kInputScopeSize = 64;
+    void copyInputScope(std::array<float, kInputScopeSize>& destination) const noexcept;
+
+    /** Current compressor gain reduction in dB (always <= 0). */
+    float getCompressorGainReductionDb() const noexcept;
+
+    /** Editor skin preference. Not a parameter and not host-automatable. */
+    CrushJoints::UiStyle getUiStyle() const noexcept;
+    void setUiStyle(CrushJoints::UiStyle style) noexcept;
+
     //==============================================================================
     /** Order of the four reorderable stages; Master is always last. */
     ChainOrder getChainOrder() const noexcept;
@@ -62,6 +74,7 @@ public:
     void startMidiLearn(const juce::String& parameterID);
     void cancelMidiLearn();
     int getMidiLearnTarget() const noexcept;
+    juce::String getMidiLearnTargetParameterID() const noexcept;
     int takeLastLearnedCC() noexcept;
     int getMidiCCForParameter(const juce::String& parameterID) const noexcept;
     void clearMidiMapping(const juce::String& parameterID);
@@ -212,6 +225,11 @@ private:
     std::atomic<int> lastLearnedCC { -1 };
     std::atomic<int> knobDragMode { 0 };
     std::atomic<bool> yoloRandomize { false };
+    std::atomic<int> uiStyle { static_cast<int>(CrushJoints::UiStyle::risograph) };
+
+    std::array<std::atomic<float>, kInputScopeSize> inputScope {};
+    std::atomic<int> inputScopeWrite { 0 };
+    std::atomic<float> compressorGainReductionDb { 0.0f };
 
     float gainMatchCurrent = 1.0f;
     std::atomic<float> gainMatchDb { 0.0f };

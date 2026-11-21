@@ -8,8 +8,9 @@ namespace
     void configureKnob(juce::Slider& slider, const juce::String& tooltip)
     {
         slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 64, 18);
+        slider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
         slider.setTooltip(tooltip + " (double-click to reset)");
+        slider.setName(tooltip);
     }
 
     void configureToggle(juce::ToggleButton& button, const juce::String& text)
@@ -20,10 +21,9 @@ namespace
 
     void configureLabel(juce::Label& label, const juce::String& text)
     {
-        label.setText(text, juce::dontSendNotification);
-        label.setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
+        label.setText(text.toUpperCase(), juce::dontSendNotification);
+        label.setFont(CrushJoints::uiLabelFont());
         label.setJustificationType(juce::Justification::centred);
-        label.setColour(juce::Label::textColourId, CrushJoints::CrushJointsLookAndFeel::text);
         label.setInterceptsMouseClicks(false, false);
     }
 }
@@ -31,33 +31,49 @@ namespace
 //==============================================================================
 void CrushJointsAudioProcessorEditor::ContentComponent::paint(juce::Graphics& g)
 {
-    juce::ColourGradient gradient(CrushJoints::CrushJointsLookAndFeel::background.brighter(0.04f),
-                                  0.0f, 0.0f,
-                                  CrushJoints::CrushJointsLookAndFeel::background.darker(0.25f),
-                                  0.0f, static_cast<float>(getHeight()),
-                                  false);
-    g.setGradientFill(gradient);
-    g.fillAll();
+    owner.paintContentBackground(g);
 }
 
 //==============================================================================
 CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudioProcessor& p)
-    : AudioProcessorEditor(&p), processorRef(p), apvts(p.getAPVTS())
+    : AudioProcessorEditor(&p), processorRef(p), apvts(p.getAPVTS()),
+      contentComponent(*this),
+      gainFoot(CrushJoints::ModuleFoot::Kind::gain, p),
+      distortionFoot(CrushJoints::ModuleFoot::Kind::distortion, p),
+      filterFoot(CrushJoints::ModuleFoot::Kind::filter, p),
+      compressorFoot(CrushJoints::ModuleFoot::Kind::compressor, p),
+      masterFoot(CrushJoints::ModuleFoot::Kind::master, p)
 {
+    appliedStyle = p.getUiStyle();
+    lookAndFeel.setStyle(appliedStyle);
     setLookAndFeel(&lookAndFeel);
 
     contentComponent.setOpaque(true);
     addAndMakeVisible(contentComponent);
 
+    // A small cached tile for the duotone paper grain.
+    grainImage = juce::Image(juce::Image::ARGB, 64, 64, true);
+    {
+        juce::Graphics grainGraphics(grainImage);
+        juce::Random random(0x5eed1234);
+
+        for (int i = 0; i < 160; ++i)
+        {
+            grainGraphics.setColour(lookAndFeel.getTokens().ink.withAlpha(0.055f));
+            grainGraphics.fillRect(random.nextInt(64), random.nextInt(64), 1, 1);
+        }
+    }
+
     // ---- Title ---------------------------------------------------------------
     titleLabel.setText("CRUSHJOINTS", juce::dontSendNotification);
-    titleLabel.setFont(juce::Font(juce::FontOptions(20.0f, juce::Font::bold)));
+    titleLabel.setFont(CrushJoints::uiWordmarkFont(20.0f));
     titleLabel.setJustificationType(juce::Justification::centredLeft);
-    titleLabel.setColour(juce::Label::textColourId, CrushJoints::CrushJointsLookAndFeel::accent);
+    titleLabel.setColour(juce::Label::textColourId, lookAndFeel.getTokens().ink);
     addToContent(titleLabel);
 
     // ---- A/B controls --------------------------------------------------------
     abLabel.setText("A/B", juce::dontSendNotification);
+    abLabel.setFont(CrushJoints::uiLabelFont());
     abLabel.setJustificationType(juce::Justification::centredRight);
     addToContent(abLabel);
 
@@ -92,7 +108,8 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     addToContent(copyABButton);
 
     // ---- Preset bar ----------------------------------------------------------
-    presetLabel.setText("Patch", juce::dontSendNotification);
+    presetLabel.setText("PATCH", juce::dontSendNotification);
+    presetLabel.setFont(CrushJoints::uiLabelFont());
     presetLabel.setJustificationType(juce::Justification::centredRight);
     addToContent(presetLabel);
 
@@ -118,6 +135,23 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     deletePresetButton.onClick = [this] { showDeletePresetDialog(); };
     addToContent(deletePresetButton);
 
+    styleButton.setButtonText("STYLE");
+    styleButton.setComponentID("style");
+    styleButton.setTooltip("Switch to the duotone skin");
+    styleButton.onClick = [this]
+    {
+        const auto next = processorRef.getUiStyle() == CrushJoints::UiStyle::risograph
+                              ? CrushJoints::UiStyle::duotone
+                              : CrushJoints::UiStyle::risograph;
+        processorRef.setUiStyle(next);
+        applyUiStyle();
+        footerBar.setMessage(next == CrushJoints::UiStyle::duotone
+                                 ? "Style: duotone"
+                                 : "Style: risograph");
+    };
+    addToContent(styleButton);
+
+    randomizeButton.setComponentID("randomize");
     randomizeButton.setButtonText("Randomize");
     randomizeButton.setTooltip("Randomise all unlocked continuous parameters "
                                "(right-click for YOLO mode)");
@@ -141,22 +175,16 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     };
     addToContent(randomizeButton);
 
-    // ---- Value readout -------------------------------------------------------
-    valueReadout.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
-    valueReadout.setJustificationType(juce::Justification::centred);
-    valueReadout.setColour(juce::Label::textColourId, CrushJoints::CrushJointsLookAndFeel::accent);
-    valueReadout.setColour(juce::Label::backgroundColourId, CrushJoints::CrushJointsLookAndFeel::panel);
-    valueReadout.setColour(juce::Label::outlineColourId, CrushJoints::CrushJointsLookAndFeel::outline);
-    valueReadout.setText("Preset: Default", juce::dontSendNotification);
-    addToContent(valueReadout);
+    // ---- Footer readout ------------------------------------------------------
+    footerBar.setMessage("Preset: Default");
+    footerBar.setStatus("Ready");
+    addToContent(footerBar);
 
     metersGroup.setText("LEVELS");
     addToContent(metersGroup);
 
     inputMeter.setLabel("IN");
-    inputMeter.setOrientation(CrushJoints::LevelMeter::Orientation::vertical);
     outputMeter.setLabel("OUT");
-    outputMeter.setOrientation(CrushJoints::LevelMeter::Orientation::vertical);
     auto clearClips = [this]
     {
         processorRef.clearClipIndicators();
@@ -175,12 +203,24 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     };
     addToContent(chainStrip);
 
+    auto configureValue = [this](juce::Label& label, juce::Slider& slider)
+    {
+        label.setFont(CrushJoints::uiValueFont());
+        label.setJustificationType(juce::Justification::centred);
+        label.setInterceptsMouseClicks(false, false);
+        label.getProperties().set("valueBox", true);
+        label.setText(slider.getTextFromValue(slider.getValue()),
+                      juce::dontSendNotification);
+        addToContent(label);
+    };
+
     // ---- Gain staging --------------------------------------------------------
     gainGroup.setText("GAIN");
     addToContent(gainGroup);
 
     configureKnob(inputTrimSlider, "Input gain before the effect chain");
     configureLabel(inputTrimLabel, "INPUT");
+    configureValue(inputTrimValue, inputTrimSlider);
     addToContent(inputTrimSlider);
     addToContent(inputTrimLabel);
 
@@ -188,13 +228,14 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     gainMatchButton.setTooltip("Match the output level to the input level");
     addToContent(gainMatchButton);
 
-    gainMatchLabel.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
+    gainMatchLabel.setFont(CrushJoints::uiLabelFont());
     gainMatchLabel.setJustificationType(juce::Justification::centred);
-    gainMatchLabel.setColour(juce::Label::textColourId, CrushJoints::CrushJointsLookAndFeel::dimText);
+    gainMatchLabel.setColour(juce::Label::textColourId, lookAndFeel.getTokens().dimInk);
     gainMatchLabel.setText("MATCH OFF", juce::dontSendNotification);
     addToContent(gainMatchLabel);
 
     inputTrimAttachment = std::make_unique<SliderAttachment>(apvts, "input_trim", inputTrimSlider);
+    gainMatchButton.getProperties().set("labelFirst", true);
     gainMatchAttachment = std::make_unique<ButtonAttachment>(apvts, "gain_match", gainMatchButton);
 
     // ---- Distortion ----------------------------------------------------------
@@ -205,6 +246,8 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     configureKnob(mechSlider, "Mech drive");
     configureLabel(tubeLabel, "TUBE");
     configureLabel(mechLabel, "MECH");
+    configureValue(tubeValue, tubeSlider);
+    configureValue(mechValue, mechSlider);
     addToContent(tubeSlider);
     addToContent(mechSlider);
     addToContent(tubeLabel);
@@ -226,6 +269,8 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     cutoffSlider.setNumDecimalPlacesToDisplay(0);
     configureLabel(cutoffLabel, "CUTOFF");
     configureLabel(resLabel, "RES");
+    configureValue(cutoffValue, cutoffSlider);
+    configureValue(resValue, resSlider);
     addToContent(cutoffSlider);
     addToContent(resSlider);
     addToContent(cutoffLabel);
@@ -244,6 +289,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
 
     configureKnob(amountSlider, "Compression amount");
     configureLabel(amountLabel, "AMOUNT");
+    configureValue(amountValue, amountSlider);
     addToContent(amountSlider);
     addToContent(amountLabel);
 
@@ -264,6 +310,8 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     configureKnob(mixSlider, "Dry/Wet mix");
     configureLabel(volumeLabel, "VOLUME");
     configureLabel(mixLabel, "MIX");
+    configureValue(volumeValue, volumeSlider);
+    configureValue(mixValue, mixSlider);
     addToContent(volumeSlider);
     addToContent(mixSlider);
     addToContent(volumeLabel);
@@ -275,6 +323,15 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     volumeAttachment   = std::make_unique<SliderAttachment>(apvts, "volume", volumeSlider);
     mixAttachment      = std::make_unique<SliderAttachment>(apvts, "mix", mixSlider);
     masterOnAttachment = std::make_unique<ButtonAttachment>(apvts, "master_on", masterOnButton);
+
+    // ---- Module activity strips ---------------------------------------------
+    distortionFoot.setParameters(apvts.getParameter("tube"), apvts.getParameter("mech"));
+    filterFoot.setParameters(apvts.getParameter("cutoff"), apvts.getParameter("res"));
+    compressorFoot.setParameters(apvts.getParameter("amount"));
+    masterFoot.setParameters(apvts.getParameter("mix"));
+
+    for (auto* foot : { &gainFoot, &distortionFoot, &filterFoot, &compressorFoot, &masterFoot })
+        addToContent(*foot);
 
     // ---- Double-click defaults ----------------------------------------------
     auto setResetValue = [this](juce::Slider& slider, const char* parameterId)
@@ -289,7 +346,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
         if (std::abs(value) < 0.005)
             value = 0.0;
 
-        return juce::String(value, 2);
+        return juce::String(value, 1);
     };
     volumeSlider.updateText();
 
@@ -302,22 +359,27 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     };
     inputTrimSlider.updateText();
 
-    auto hookReadout = [this](juce::Slider& slider, const juce::String& name)
+    auto hookReadout = [this](juce::Slider& slider, juce::Label& valueLabel,
+                              const juce::String& name)
     {
-        slider.onValueChange = [this, &slider, name]
+        slider.onValueChange = [this, &slider, &valueLabel, name]
         {
+            valueLabel.setText(slider.getTextFromValue(slider.getValue()),
+                               juce::dontSendNotification);
+
             if (slider.isMouseButtonDown() || slider.isMouseOverOrDragging())
-                valueReadout.setText(name + ": " + slider.getTextFromValue(slider.getValue()),
-                                     juce::dontSendNotification);
+                footerBar.setMessage(name + ": " + slider.getTextFromValue(slider.getValue()));
         };
+
+        valueLabel.setText(slider.getTextFromValue(slider.getValue()),
+                           juce::dontSendNotification);
     };
 
     auto hookToggleReadout = [this](juce::ToggleButton& button, const juce::String& name)
     {
         button.onClick = [this, &button, name]
         {
-            valueReadout.setText(name + ": " + (button.getToggleState() ? "ON" : "OFF"),
-                                 juce::dontSendNotification);
+            footerBar.setMessage(name + ": " + (button.getToggleState() ? "ON" : "OFF"));
         };
 
         button.onStateChange = [this] { updateModuleVisuals(); };
@@ -330,14 +392,14 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     hookToggleReadout(phatButton, "PHAT");
     hookToggleReadout(masterOnButton, "MASTER");
 
-    hookReadout(inputTrimSlider, "INPUT");
-    hookReadout(tubeSlider, "TUBE");
-    hookReadout(mechSlider, "MECH");
-    hookReadout(cutoffSlider, "CUTOFF");
-    hookReadout(resSlider, "RES");
-    hookReadout(amountSlider, "AMOUNT");
-    hookReadout(volumeSlider, "VOLUME");
-    hookReadout(mixSlider, "MIX");
+    hookReadout(inputTrimSlider, inputTrimValue, "INPUT");
+    hookReadout(tubeSlider, tubeValue, "TUBE");
+    hookReadout(mechSlider, mechValue, "MECH");
+    hookReadout(cutoffSlider, cutoffValue, "CUTOFF");
+    hookReadout(resSlider, resValue, "RES");
+    hookReadout(amountSlider, amountValue, "AMOUNT");
+    hookReadout(volumeSlider, volumeValue, "VOLUME");
+    hookReadout(mixSlider, mixValue, "MIX");
 
     auto hookKnobMenu = [this](CrushJoints::KnobSlider& slider, const juce::String& parameterID)
     {
@@ -421,8 +483,8 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     masterGroup.setDescription("Output mix, volume and clipping");
     metersGroup.setTitle("Levels");
     metersGroup.setDescription("Input and output peak meters");
-    valueReadout.setTitle("Value readout");
-    valueReadout.setDescription("Current preset or adjusted parameter value");
+    footerBar.setTitle("Value readout");
+    footerBar.setDescription("Current preset, MIDI learn state or adjusted parameter value");
 
     configureAccessibility(abButtonA, "A/B slot A", "Select A/B snapshot A");
     configureAccessibility(abButtonB, "A/B slot B", "Select A/B snapshot B");
@@ -430,6 +492,8 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     configureAccessibility(presetBox, "Preset", "Select a factory or user preset");
     configureAccessibility(savePresetButton, "Save preset", "Save the current settings as a user preset");
     configureAccessibility(deletePresetButton, "Delete preset", "Delete the selected user preset");
+    configureAccessibility(styleButton, "Style",
+                           "Switch between the risograph and duotone skins");
     configureAccessibility(randomizeButton, "Randomize",
                            "Randomise all unlocked continuous parameters",
                            "Right-click or Shift+Space for YOLO mode, which removes the safe ranges.");
@@ -481,6 +545,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
                              static_cast<juce::Component*>(&presetBox),
                              static_cast<juce::Component*>(&savePresetButton),
                              static_cast<juce::Component*>(&deletePresetButton),
+                             static_cast<juce::Component*>(&styleButton),
                              static_cast<juce::Component*>(&randomizeButton),
                              static_cast<juce::Component*>(&chainStrip),
                              static_cast<juce::Component*>(&inputTrimSlider),
@@ -509,10 +574,12 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
         component->setExplicitFocusOrder(focusOrder++);
 
     processorRef.addChangeListener(this);
+    refreshThemeColours();
     updateFromProcessor();
     updateModuleVisuals();
     updateMeters();
     updateGainMatchLabel();
+    updateFooterStatus();
     startTimerHz(30);
 
     // The window can be scaled from 80% to 150%; the content is laid out once
@@ -540,8 +607,43 @@ CrushJointsAudioProcessorEditor::~CrushJointsAudioProcessorEditor()
 //==============================================================================
 void CrushJointsAudioProcessorEditor::paint(juce::Graphics& g)
 {
-    // Letterbox colour around the fixed-aspect content.
-    g.fillAll(juce::Colour(0xff050b14));
+    g.fillAll(lookAndFeel.getTokens().paper2.darker(0.12f));
+}
+
+void CrushJointsAudioProcessorEditor::paintContentBackground(juce::Graphics& g)
+{
+    const auto& t = lookAndFeel.getTokens();
+
+    g.fillAll(t.paper);
+
+    for (const auto& bounds : moduleBounds)
+        if (! bounds.isEmpty())
+        {
+            g.setColour(t.ink.withAlpha(t.shadowAlpha));
+            g.fillRoundedRectangle(bounds.toFloat().translated(t.shadowOffset, t.shadowOffset),
+                                   t.cornerRadius);
+        }
+
+    g.setColour(t.ink.withAlpha(t.ruleOpacity));
+    g.fillRect(headerRule);
+    g.fillRect(chainRule);
+
+    g.setColour(t.ink.withAlpha(0.30f));
+    g.fillRect(headerDivider);
+
+    g.setColour(t.ink.withAlpha(t.gridOpacity));
+
+    for (const auto& divider : moduleDividers)
+        g.fillRect(divider);
+
+    if (t.grain && grainImage.isValid())
+    {
+        g.setTiledImageFill(grainImage, 0, 0, 1.0f);
+        g.fillAll();
+    }
+
+    g.setColour(t.ink);
+    g.drawRect(getLocalBounds().toFloat().reduced(1.5f), 3.0f);
 }
 
 void CrushJointsAudioProcessorEditor::resized()
@@ -564,158 +666,213 @@ void CrushJointsAudioProcessorEditor::layoutContent()
 {
     auto area = juce::Rectangle<int>(0, 0, designWidth, designHeight).reduced(12);
 
-    auto header = area.removeFromTop(32);
-    titleLabel.setBounds(header.removeFromLeft(120));
+    // ---- Header --------------------------------------------------------------
+    auto header = area.removeFromTop(34);
+    titleLabel.setBounds(header.removeFromLeft(160));
+    header.removeFromLeft(8);
 
     abLabel.setBounds(header.removeFromLeft(30));
-    abButtonA.setBounds(header.removeFromLeft(28).reduced(1, 0));
-    abButtonB.setBounds(header.removeFromLeft(28).reduced(1, 0));
+    abButtonA.setBounds(header.removeFromLeft(28).withSizeKeepingCentre(28, 30));
+    abButtonB.setBounds(header.removeFromLeft(28).withSizeKeepingCentre(28, 30));
     header.removeFromLeft(6);
-    copyABButton.setBounds(header.removeFromLeft(70).reduced(1, 0));
-    header.removeFromLeft(10);
+    copyABButton.setBounds(header.removeFromLeft(48).withSizeKeepingCentre(48, 30));
+    header.removeFromLeft(8);
 
-    presetLabel.setBounds(header.removeFromLeft(44));
-    presetBox.setBounds(header.removeFromLeft(180).reduced(1, 0));
-    savePresetButton.setBounds(header.removeFromLeft(64).reduced(1, 0));
-    deletePresetButton.setBounds(header.removeFromLeft(64).reduced(1, 0));
-    randomizeButton.setBounds(header.removeFromRight(90).reduced(1, 0));
+    headerDivider = juce::Rectangle<int>(header.getX(), header.getY() + 6, 1, 22);
+    header.removeFromLeft(8);
 
-    area.removeFromTop(8);
+    presetLabel.setBounds(header.removeFromLeft(40));
+    header.removeFromLeft(4);
+    presetBox.setBounds(header.removeFromLeft(146).withSizeKeepingCentre(146, 30));
+    header.removeFromLeft(4);
+    savePresetButton.setBounds(header.removeFromLeft(54).withSizeKeepingCentre(54, 30));
+    header.removeFromLeft(4);
+    deletePresetButton.setBounds(header.removeFromLeft(54).withSizeKeepingCentre(54, 30));
 
-    auto chainRow = area.removeFromTop(28);
-    chainStrip.setBounds(chainRow);
+    randomizeButton.setBounds(header.removeFromRight(86).withSizeKeepingCentre(86, 30));
+    header.removeFromRight(4);
+    styleButton.setBounds(header.removeFromRight(74).withSizeKeepingCentre(74, 30));
+
+    // ---- Rules and chain -----------------------------------------------------
+    area.removeFromTop(4);
+    headerRule = area.removeFromTop(3);
+    area.removeFromTop(4);
+    chainStrip.setBounds(area.removeFromTop(30));
+    area.removeFromTop(4);
+    chainRule = area.removeFromTop(3);
     area.removeFromTop(6);
 
-    auto footer = area.removeFromBottom(24);
-    valueReadout.setBounds(footer.reduced(1));
-    area.removeFromBottom(8);
+    auto footer = area.removeFromBottom(26);
+    area.removeFromBottom(6);
+    footerBar.setBounds(footer);
 
-    auto layoutKnob = [](juce::Rectangle<int> knobArea,
-                         juce::Label& label,
-                         LockButton& lock,
-                         juce::Slider& slider)
+    // ---- Modules -------------------------------------------------------------
+    constexpr int gap = 8;
+    auto metersColumn = area.removeFromRight(86);
+    area.removeFromRight(gap);
+
+    const int available = area.getWidth() - gap * 4;
+    const int gainWidth = juce::roundToInt(static_cast<float>(available) * 1.12f / 5.12f);
+    const int otherWidth = (available - gainWidth) / 4;
+
+    auto gainBounds = area.removeFromLeft(gainWidth);
+    area.removeFromLeft(gap);
+    auto distortionBounds = area.removeFromLeft(otherWidth);
+    area.removeFromLeft(gap);
+    auto filterBounds = area.removeFromLeft(otherWidth);
+    area.removeFromLeft(gap);
+    auto compressorBounds = area.removeFromLeft(otherWidth);
+    area.removeFromLeft(gap);
+    auto masterBounds = area;
+
+    moduleBounds[0] = gainBounds;
+    moduleBounds[1] = distortionBounds;
+    moduleBounds[2] = filterBounds;
+    moduleBounds[3] = compressorBounds;
+    moduleBounds[4] = masterBounds;
+    moduleBounds[5] = metersColumn;
+
+    moduleDividers[0] = { gainBounds.getRight() + 3, area.getY(), 1, area.getHeight() };
+    moduleDividers[1] = { distortionBounds.getRight() + 3, area.getY(), 1, area.getHeight() };
+    moduleDividers[2] = { filterBounds.getRight() + 3, area.getY(), 1, area.getHeight() };
+    moduleDividers[3] = { compressorBounds.getRight() + 3, area.getY(), 1, area.getHeight() };
+    moduleDividers[4] = { masterBounds.getRight() + 3, area.getY(), 1, area.getHeight() };
+
+    struct KnobUi
     {
-        auto labelRow = knobArea.removeFromTop(18);
-        lock.setBounds(labelRow.removeFromRight(20).reduced(1));
-        label.setBounds(labelRow);
-
-        const auto knobWidth = juce::jmin(knobArea.getWidth() - 8, 100);
-        const auto knobHeight = juce::jmin(knobArea.getHeight() - 8, 160);
-        slider.setBounds(knobArea.withSizeKeepingCentre(knobWidth, knobHeight));
+        juce::Label* label;
+        LockButton* lock;
+        juce::Slider* slider;
+        juce::Label* value;
+        bool big;
     };
 
-    auto layoutModule = [&](juce::Rectangle<int> bounds,
-                            juce::GroupComponent& group,
-                            juce::Label& label1,
-                            LockButton& lock1,
-                            juce::Slider& slider1,
-                            juce::Label* label2,
-                            LockButton* lock2,
-                            juce::Slider* slider2,
-                            juce::ToggleButton& toggle1,
-                            juce::ToggleButton* toggle2,
-                            juce::ToggleButton* toggle3)
+    auto layoutKnob = [](juce::Rectangle<int> cellArea, KnobUi knob)
     {
-        group.setBounds(bounds);
-        auto content = bounds.reduced(10).withTrimmedTop(20);
+        const int knobSize = knob.big ? 92 : 56;
+        const int labelWidth = 42;
+        const int lockWidth = knob.lock != nullptr ? 13 : 0;
+        const int lockGap = knob.lock != nullptr ? 2 : 0;
+        const int cellHeight = knobSize + 2 + 14 + 4 + 20;
 
-        const bool stackTwoToggles = toggle2 != nullptr && toggle3 == nullptr
-                                     && content.getWidth() < 180;
+        auto cell = cellArea.withHeight(juce::jmin(cellArea.getHeight(), cellHeight));
+        cell.setY(cellArea.getY());
 
-        auto toggleArea = content.removeFromBottom(
-            toggle3 != nullptr ? 84 : (stackTwoToggles ? 56 : 28));
+        auto knobArea = cell.removeFromTop(knobSize);
+        knob.slider->setBounds(knobArea.withSizeKeepingCentre(knobSize, knobSize));
 
-        if (toggle3 != nullptr)
+        cell.removeFromTop(2);
+        auto labelRow = cell.removeFromTop(14);
+        auto row = labelRow.withSizeKeepingCentre(labelWidth + lockGap + lockWidth, 14);
+        knob.label->setBounds(row.removeFromLeft(labelWidth));
+
+        if (knob.lock != nullptr)
         {
-            // Three switches: one full-width row each, so the labels fit.
-            for (auto* toggle : { &toggle1, toggle2, toggle3 })
-                toggle->setBounds(toggleArea.removeFromTop(28).withSizeKeepingCentre(
-                    juce::jmin(toggleArea.getWidth(), 90), 24));
-        }
-        else if (stackTwoToggles)
-        {
-            // Narrow five-column layout: stack two switches instead of
-            // truncating the labels.
-            toggle1.setBounds(toggleArea.removeFromTop(28).withSizeKeepingCentre(
-                juce::jmin(toggleArea.getWidth(), 90), 24));
-            toggle2->setBounds(toggleArea.withSizeKeepingCentre(
-                juce::jmin(toggleArea.getWidth(), 90), 24));
-        }
-        else if (toggle2 != nullptr)
-        {
-            toggle1.setBounds(toggleArea.removeFromLeft(toggleArea.getWidth() / 2).reduced(2, 0));
-            toggle2->setBounds(toggleArea.reduced(2, 0));
-        }
-        else
-        {
-            toggle1.setBounds(toggleArea.withSizeKeepingCentre(
-                juce::jmin(toggleArea.getWidth(), 90), 24));
+            row.removeFromLeft(lockGap);
+            knob.lock->setBounds(row.removeFromLeft(lockWidth).withSizeKeepingCentre(13, 13));
         }
 
-        if (slider2 != nullptr)
-        {
-            auto left = content.removeFromLeft(content.getWidth() / 2);
-            layoutKnob(left.reduced(2), label1, lock1, slider1);
-            layoutKnob(content.reduced(2), *label2, *lock2, *slider2);
-        }
-        else
-        {
-            layoutKnob(content.reduced(2), label1, lock1, slider1);
-        }
+        cell.removeFromTop(4);
+        auto valueRow = cell.removeFromTop(20);
+        knob.value->setBounds(valueRow.withSizeKeepingCentre(
+            juce::jmin(64, valueRow.getWidth()), 20));
     };
-
-    auto columns = area;
-    auto meterColumn = columns.removeFromRight(88);
-    metersGroup.setBounds(meterColumn);
-
-    auto meterContent = meterColumn.reduced(10).withTrimmedTop(20);
-    auto inputArea = meterContent.removeFromLeft(meterContent.getWidth() / 2);
-    inputMeter.setBounds(inputArea.reduced(2, 0));
-    outputMeter.setBounds(meterContent.reduced(2, 0));
-
-    const int columnWidth = columns.getWidth() / 5;
 
     auto layoutGainModule = [&](juce::Rectangle<int> bounds)
     {
         gainGroup.setBounds(bounds);
-        auto content = bounds.reduced(10).withTrimmedTop(20);
+        auto interior = bounds.reduced(10);
+        interior.removeFromTop(16);
 
-        auto toggleArea = content.removeFromBottom(28);
-        gainMatchButton.setBounds(toggleArea.withSizeKeepingCentre(
-            juce::jmin(toggleArea.getWidth(), 90), 24));
+        auto footArea = interior.removeFromBottom(40);
+        gainFoot.setBounds(footArea);
 
-        auto statusArea = content.removeFromBottom(18);
-        gainMatchLabel.setBounds(statusArea);
+        auto statusRow = interior.removeFromBottom(16);
+        gainMatchLabel.setBounds(statusRow);
 
-        auto labelRow = content.removeFromTop(18);
-        inputTrimLabel.setBounds(labelRow);
+        auto toggleRow = interior.removeFromBottom(24);
+        gainMatchButton.setBounds(toggleRow.withSizeKeepingCentre(
+            toggleRow.getWidth(), 24));
 
-        const auto knobWidth = juce::jmin(content.getWidth() - 8, 100);
-        const auto knobHeight = juce::jmin(content.getHeight() - 8, 160);
-        inputTrimSlider.setBounds(content.withSizeKeepingCentre(knobWidth, knobHeight));
+        layoutKnob(interior, { &inputTrimLabel, nullptr, &inputTrimSlider, &inputTrimValue, true });
     };
 
-    layoutGainModule(columns.removeFromLeft(columnWidth));
+    auto layoutModule = [&](juce::Rectangle<int> bounds,
+                            juce::GroupComponent& group,
+                            KnobUi knob1,
+                            KnobUi* knob2,
+                            juce::ToggleButton& toggle1,
+                            juce::ToggleButton* toggle2,
+                            bool twoToggleRows,
+                            CrushJoints::ModuleFoot& foot)
+    {
+        group.setBounds(bounds);
+        auto interior = bounds.reduced(10);
+        interior.removeFromTop(16);
 
-    layoutModule(columns.removeFromLeft(columnWidth), distortionGroup,
-                 tubeLabel, tubeLock, tubeSlider,
-                 &mechLabel, &mechLock, &mechSlider,
-                 tubeOnButton, nullptr, nullptr);
+        auto footArea = interior.removeFromBottom(40);
+        foot.setBounds(footArea);
 
-    layoutModule(columns.removeFromLeft(columnWidth), filterGroup,
-                 cutoffLabel, cutoffLock, cutoffSlider,
-                 &resLabel, &resLock, &resSlider,
-                 lpfOnButton, nullptr, nullptr);
+        if (twoToggleRows)
+        {
+            auto secondRow = interior.removeFromBottom(24);
+            toggle2->setBounds(secondRow.withSizeKeepingCentre(
+                juce::jmin(secondRow.getWidth(), 100), 24));
 
-    layoutModule(columns.removeFromLeft(columnWidth), compressorGroup,
-                 amountLabel, amountLock, amountSlider,
-                 nullptr, nullptr, nullptr,
-                 compOnButton, &phatButton, nullptr);
+            auto firstRow = interior.removeFromBottom(28);
+            toggle1.setBounds(firstRow.withSizeKeepingCentre(
+                juce::jmin(firstRow.getWidth(), 100), 24));
+        }
+        else
+        {
+            auto toggleRow = interior.removeFromBottom(24);
+            toggle1.setBounds(toggleRow.withSizeKeepingCentre(
+                juce::jmin(toggleRow.getWidth(), 100), 24));
+        }
 
-    layoutModule(columns, masterGroup,
-                 volumeLabel, volumeLock, volumeSlider,
-                 &mixLabel, &mixLock, &mixSlider,
-                 masterOnButton, nullptr, nullptr);
+        if (knob2 != nullptr)
+        {
+            auto left = interior.removeFromLeft(interior.getWidth() / 2);
+            layoutKnob(left.reduced(2, 0), knob1);
+            layoutKnob(interior.reduced(2, 0), *knob2);
+        }
+        else
+        {
+            layoutKnob(interior, knob1);
+        }
+    };
+
+    KnobUi tubeUi { &tubeLabel, &tubeLock, &tubeSlider, &tubeValue, false };
+    KnobUi mechUi { &mechLabel, &mechLock, &mechSlider, &mechValue, false };
+    KnobUi cutoffUi { &cutoffLabel, &cutoffLock, &cutoffSlider, &cutoffValue, false };
+    KnobUi resUi { &resLabel, &resLock, &resSlider, &resValue, false };
+    KnobUi amountUi { &amountLabel, &amountLock, &amountSlider, &amountValue, true };
+    KnobUi volumeUi { &volumeLabel, &volumeLock, &volumeSlider, &volumeValue, false };
+    KnobUi mixUi { &mixLabel, &mixLock, &mixSlider, &mixValue, false };
+
+    layoutGainModule(gainBounds);
+
+    layoutModule(distortionBounds, distortionGroup,
+                 tubeUi, &mechUi, tubeOnButton, nullptr, false, distortionFoot);
+
+    layoutModule(filterBounds, filterGroup,
+                 cutoffUi, &resUi, lpfOnButton, nullptr, false, filterFoot);
+
+    layoutModule(compressorBounds, compressorGroup,
+                 amountUi, nullptr, compOnButton, &phatButton, true, compressorFoot);
+
+    layoutModule(masterBounds, masterGroup,
+                 volumeUi, &mixUi, masterOnButton, nullptr, false, masterFoot);
+
+    // ---- Levels --------------------------------------------------------------
+    metersGroup.setBounds(metersColumn);
+    auto meterContent = metersColumn.reduced(10);
+    meterContent.removeFromTop(16);
+
+    auto inputArea = meterContent.removeFromLeft((meterContent.getWidth() - gap) / 2);
+    meterContent.removeFromLeft(gap);
+    inputMeter.setBounds(inputArea);
+    outputMeter.setBounds(meterContent);
 }
 
 //==============================================================================
@@ -731,6 +888,13 @@ void CrushJointsAudioProcessorEditor::timerCallback()
     updateModuleVisuals();
     updateMeters();
     updateGainMatchLabel();
+    updateFooterStatus();
+
+    for (auto* foot : { &gainFoot, &distortionFoot, &filterFoot, &compressorFoot, &masterFoot })
+        foot->tick();
+
+    if (midiLearnSlider != nullptr)
+        midiLearnSlider->repaint();
 }
 
 void CrushJointsAudioProcessorEditor::updateGainMatchLabel()
@@ -760,6 +924,7 @@ void CrushJointsAudioProcessorEditor::showKnobMenu(CrushJoints::KnobSlider& slid
     menu.addSectionHeader("Knob mode");
     menu.addItem(1, "Linear", true, processorRef.getKnobDragMode() == 0);
     menu.addItem(2, "Circular", true, processorRef.getKnobDragMode() == 1);
+    menu.addItem(7, "Type value...");
     menu.addSeparator();
 
     const int controller = processorRef.getMidiCCForParameter(parameterID);
@@ -776,9 +941,10 @@ void CrushJointsAudioProcessorEditor::showKnobMenu(CrushJoints::KnobSlider& slid
     menu.addItem(5, "Clear All MIDI Mappings");
 
     juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
+    juce::Component::SafePointer<CrushJoints::KnobSlider> safeSlider(&slider);
 
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&slider),
-                       [safeThis, parameterID](int result)
+                       [safeThis, safeSlider, parameterID](int result)
                        {
                            if (safeThis == nullptr)
                                return;
@@ -797,30 +963,60 @@ void CrushJointsAudioProcessorEditor::showKnobMenu(CrushJoints::KnobSlider& slid
 
                                case 3:
                                    safeThis->processorRef.startMidiLearn(parameterID);
-                                   safeThis->valueReadout.setText("MIDI learn: move a CC",
-                                                                  juce::dontSendNotification);
+                                   safeThis->updateMidiLearnHighlight();
+                                   safeThis->footerBar.setMessage("MIDI learn: move a CC");
                                    break;
 
                                case 4:
                                    safeThis->processorRef.clearMidiMapping(parameterID);
-                                   safeThis->valueReadout.setText("MIDI mapping cleared",
-                                                                  juce::dontSendNotification);
+                                   safeThis->footerBar.setMessage("MIDI mapping cleared");
                                    break;
 
                                case 5:
                                    safeThis->processorRef.clearAllMidiMappings();
-                                   safeThis->valueReadout.setText("All MIDI mappings cleared",
-                                                                  juce::dontSendNotification);
+                                   safeThis->footerBar.setMessage("All MIDI mappings cleared");
                                    break;
 
                                case 6:
                                    safeThis->processorRef.cancelMidiLearn();
+                                   safeThis->updateMidiLearnHighlight();
+                                   break;
+
+                               case 7:
+                                   if (safeSlider != nullptr)
+                                       safeThis->showValueEntry(*safeSlider);
                                    break;
 
                                default:
                                    break;
                            }
                        });
+}
+
+void CrushJointsAudioProcessorEditor::showValueEntry(CrushJoints::KnobSlider& slider)
+{
+    auto* window = new juce::AlertWindow("Set value",
+                                         slider.getName(),
+                                         juce::MessageBoxIconType::NoIcon);
+    window->addTextEditor("value", slider.getTextFromValue(slider.getValue()), "Value:");
+    window->addButton("OK", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+
+    juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
+    juce::Component::SafePointer<CrushJoints::KnobSlider> safeSlider(&slider);
+
+    window->enterModalState(true,
+                            juce::ModalCallbackFunction::create(
+                                [safeThis, safeSlider, window](int result)
+                                {
+                                    if (result != 1 || safeThis == nullptr || safeSlider == nullptr)
+                                        return;
+
+                                    const auto value = safeSlider->getValueFromText(
+                                        window->getTextEditorContents("value"));
+                                    safeSlider->setValue(value, juce::sendNotificationSync);
+                                }),
+                            true);
 }
 
 void CrushJointsAudioProcessorEditor::updateMeters()
@@ -837,52 +1033,178 @@ void CrushJointsAudioProcessorEditor::updateMeters()
 void CrushJointsAudioProcessorEditor::updateModuleVisuals()
 {
     const bool masterOn = masterOnButton.getToggleState();
+    const bool distortionOn = masterOn && tubeOnButton.getToggleState();
+    const bool filterOn = masterOn && lpfOnButton.getToggleState();
+    const bool compressorOn = masterOn && compOnButton.getToggleState();
 
-    auto apply = [masterOn](std::initializer_list<juce::Component*> components, bool moduleOn)
+    auto apply = [](std::initializer_list<juce::Component*> components, bool moduleOn)
     {
-        const float alpha = (masterOn && moduleOn) ? 1.0f : 0.38f;
+        const float alpha = moduleOn ? 1.0f : 0.30f;
 
         for (auto* component : components)
             component->setAlpha(alpha);
     };
 
-    apply({ &gainGroup, &inputTrimLabel, &inputTrimSlider }, true);
+    auto setBypassed = [](juce::GroupComponent& group, bool bypassed)
+    {
+        if (static_cast<bool>(group.getProperties()["bypassed"]) != bypassed)
+        {
+            group.getProperties().set("bypassed", bypassed);
+            group.repaint();
+        }
+    };
 
-    apply({ &distortionGroup, &tubeLabel, &mechLabel, &tubeSlider,
-            &mechSlider, &tubeLock, &mechLock },
-          tubeOnButton.getToggleState());
+    setBypassed(gainGroup, ! masterOn);
+    setBypassed(distortionGroup, ! distortionOn);
+    setBypassed(filterGroup, ! filterOn);
+    setBypassed(compressorGroup, ! compressorOn);
+    setBypassed(masterGroup, ! masterOn);
 
-    apply({ &filterGroup, &cutoffLabel, &resLabel, &cutoffSlider,
-            &resSlider, &cutoffLock, &resLock },
-          lpfOnButton.getToggleState());
+    apply({ &inputTrimLabel, &inputTrimSlider, &inputTrimValue, &gainFoot }, masterOn);
 
-    apply({ &compressorGroup, &amountLabel, &amountSlider, &amountLock, &phatButton },
-          compOnButton.getToggleState());
+    apply({ &tubeLabel, &mechLabel, &tubeSlider, &mechSlider,
+            &tubeValue, &mechValue, &tubeLock, &mechLock, &distortionFoot },
+          distortionOn);
 
-    apply({ &masterGroup, &volumeLabel, &mixLabel, &volumeSlider,
-            &mixSlider, &volumeLock, &mixLock },
-          true);
+    apply({ &cutoffLabel, &resLabel, &cutoffSlider, &resSlider,
+            &cutoffValue, &resValue, &cutoffLock, &resLock, &filterFoot },
+          filterOn);
 
-    // The module switches stay bright so they remain easy to find and click.
+    apply({ &amountLabel, &amountSlider, &amountValue, &amountLock, &compressorFoot },
+          compressorOn);
+
+    apply({ &volumeLabel, &mixLabel, &volumeSlider, &mixSlider,
+            &volumeValue, &mixValue, &volumeLock, &mixLock, &masterFoot },
+          masterOn);
+
     gainMatchButton.setAlpha(1.0f);
-    gainMatchLabel.setAlpha(masterOn ? 1.0f : 0.38f);
+    gainMatchLabel.setAlpha(masterOn ? 1.0f : 0.30f);
 
     const bool volumeEnabled = masterOn && ! gainMatchButton.getToggleState();
     volumeSlider.setEnabled(volumeEnabled);
     volumeLock.setEnabled(volumeEnabled);
-    volumeSlider.setAlpha(volumeEnabled ? 1.0f : 0.38f);
-    volumeLock.setAlpha(volumeEnabled ? 1.0f : 0.38f);
-    volumeLabel.setAlpha(volumeEnabled ? 1.0f : 0.38f);
+    volumeSlider.setAlpha(volumeEnabled ? 1.0f : 0.30f);
+    volumeLock.setAlpha(volumeEnabled ? 1.0f : 0.30f);
+    volumeLabel.setAlpha(volumeEnabled ? 1.0f : 0.30f);
+    volumeValue.setAlpha(volumeEnabled ? 1.0f : 0.30f);
 
     tubeOnButton.setAlpha(1.0f);
     lpfOnButton.setAlpha(1.0f);
     compOnButton.setAlpha(1.0f);
-    phatButton.setAlpha(masterOn && compOnButton.getToggleState() ? 1.0f : 0.38f);
+    phatButton.setAlpha(compressorOn ? 1.0f : 0.30f);
     masterOnButton.setAlpha(1.0f);
+
+    auto applyLock = [](LockButton& lock, std::initializer_list<juce::Component*> components)
+    {
+        if (! lock.getToggleState())
+            return;
+
+        for (auto* component : components)
+            component->setAlpha(juce::jmin(component->getAlpha(), 0.35f));
+    };
+
+    applyLock(tubeLock, { &tubeLabel, &tubeSlider, &tubeValue });
+    applyLock(mechLock, { &mechLabel, &mechSlider, &mechValue });
+    applyLock(cutoffLock, { &cutoffLabel, &cutoffSlider, &cutoffValue });
+    applyLock(resLock, { &resLabel, &resSlider, &resValue });
+    applyLock(amountLock, { &amountLabel, &amountSlider, &amountValue });
+    applyLock(volumeLock, { &volumeLabel, &volumeSlider, &volumeValue });
+    applyLock(mixLock, { &mixLabel, &mixSlider, &mixValue });
+}
+
+void CrushJointsAudioProcessorEditor::applyUiStyle()
+{
+    const auto style = processorRef.getUiStyle();
+
+    if (style == appliedStyle && lookAndFeel.getStyle() == style)
+        return;
+
+    appliedStyle = style;
+    lookAndFeel.setStyle(style);
+    sendLookAndFeelChange();
+    refreshThemeColours();
+    updateModuleVisuals();
+    updateFooterStatus();
+    contentComponent.repaint();
+    repaint();
+}
+
+void CrushJointsAudioProcessorEditor::refreshThemeColours()
+{
+    const auto& t = lookAndFeel.getTokens();
+
+    titleLabel.setColour(juce::Label::textColourId, t.ink);
+
+    for (auto* label : { &abLabel, &presetLabel, &inputTrimLabel,
+                         &tubeLabel, &mechLabel, &cutoffLabel, &resLabel,
+                         &amountLabel, &volumeLabel, &mixLabel })
+        label->setColour(juce::Label::textColourId, t.ink);
+
+    gainMatchLabel.setColour(juce::Label::textColourId, t.dimInk);
+
+    const bool duotone = appliedStyle == CrushJoints::UiStyle::duotone;
+    styleButton.setTooltip(duotone ? "Switch to the risograph skin"
+                                   : "Switch to the duotone skin");
+    styleButton.setDescription(duotone ? "Switch to the risograph skin"
+                                       : "Switch to the duotone skin");
+}
+
+void CrushJointsAudioProcessorEditor::updateMidiLearnHighlight()
+{
+    const auto target = processorRef.getMidiLearnTargetParameterID();
+    juce::Slider* armed = nullptr;
+
+    auto setHighlight = [&target, &armed](juce::Slider& slider, const char* parameterID)
+    {
+        const bool learning = target == parameterID;
+
+        if (static_cast<bool>(slider.getProperties()["midiLearn"]) != learning)
+        {
+            slider.getProperties().set("midiLearn", learning);
+            slider.repaint();
+        }
+
+        if (learning)
+            armed = &slider;
+    };
+
+    setHighlight(inputTrimSlider, "input_trim");
+    setHighlight(tubeSlider, "tube");
+    setHighlight(mechSlider, "mech");
+    setHighlight(cutoffSlider, "cutoff");
+    setHighlight(resSlider, "res");
+    setHighlight(amountSlider, "amount");
+    setHighlight(volumeSlider, "volume");
+    setHighlight(mixSlider, "mix");
+
+    midiLearnSlider = armed;
+}
+
+void CrushJointsAudioProcessorEditor::updateFooterStatus()
+{
+    juce::String status = "Ready";
+
+    if (processorRef.getMidiLearnTarget() >= 0)
+        status = "Learn";
+    else if (processorRef.isYoloRandomizeEnabled())
+        status = "YOLO";
+    else
+    {
+        const auto input = processorRef.getInputLevels();
+        const auto output = processorRef.getOutputLevels();
+
+        if (input.clipped || output.clipped)
+            status = "Clip";
+    }
+
+    footerBar.setStatus(status);
 }
 
 void CrushJointsAudioProcessorEditor::updateFromProcessor()
 {
+    applyUiStyle();
+    updateMidiLearnHighlight();
+
     updatingPresetBox = true;
     presetBox.clear(juce::dontSendNotification);
 
@@ -941,25 +1263,25 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
     const int activeSlot = processorRef.getActiveABSlot();
     abButtonA.setToggleState(activeSlot == 0, juce::dontSendNotification);
     abButtonB.setToggleState(activeSlot == 1, juce::dontSendNotification);
-    copyABButton.setButtonText(activeSlot == 0 ? "A -> B" : "B -> A");
+    const auto arrow = juce::String::charToString(0x2192);
+    copyABButton.setButtonText(activeSlot == 0 ? "A " + arrow + " B"
+                                               : "B " + arrow + " A");
 
     deletePresetButton.setEnabled(processorRef.isUserPreset(currentProgram));
     if (processorRef.getMidiLearnTarget() >= 0)
     {
         // Keep the armed hint visible across the change broadcasts caused by
         // startMidiLearn and unrelated parameter updates.
-        valueReadout.setText("MIDI learn: move a CC", juce::dontSendNotification);
+        footerBar.setMessage("MIDI learn: move a CC");
     }
     else
     {
         const int learnedCC = processorRef.takeLastLearnedCC();
 
         if (learnedCC >= 0)
-            valueReadout.setText("MIDI learn: CC " + juce::String(learnedCC) + " assigned",
-                                 juce::dontSendNotification);
+            footerBar.setMessage("MIDI learn: CC " + juce::String(learnedCC) + " assigned");
         else
-            valueReadout.setText("Preset: " + processorRef.getProgramName(currentProgram),
-                                 juce::dontSendNotification);
+            footerBar.setMessage("Preset: " + processorRef.getProgramName(currentProgram));
     }
 
     const bool yoloRandomize = processorRef.isYoloRandomizeEnabled();
@@ -976,6 +1298,7 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
     randomizeButton.setToggleState(yoloRandomize, juce::dontSendNotification);
 
     updateModuleVisuals();
+    updateFooterStatus();
 
     const std::pair<LockButton*, int> locks[] = {
         { &tubeLock,   CrushJointsAudioProcessor::lockableTube },

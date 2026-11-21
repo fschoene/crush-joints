@@ -12,7 +12,9 @@ This project is heavily influenced/inspired by other peoples projects, specifica
 
 ## Overview
 
-![CrushJoints editor](docs/images/editor.png)
+![CrushJoints editor — risograph skin](docs/images/editor.png)
+
+![CrushJoints editor — duotone skin](docs/images/editor-f.png)
 
 The fundamental aim of CrushJoints is to be a faithful recreation of the CamelCrusher effect chain. 
 In this regard it is featuring:
@@ -29,6 +31,8 @@ Beyond that, CrushJoints also has:
 - Per-parameter randomize locks
 - 11 additional CrushClone presets
 - Global input gain and automatic gain matching
+- Two switchable skins (risograph and duotone) with a Style button
+- Live module activity strips in the duotone skin
 - Reorderable effect chain (Mech, Filter, Tube, Compressor; Master fixed last)
 - Input and output peak meters with clip indicators
 - Right-click knob menu with Linear/Circular drag and MIDI Learn
