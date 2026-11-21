@@ -1,0 +1,7 @@
+skill: juce-plugin
+source: https://github.com/shortwavlabs/agent-skills
+path: skills/juce-plugin
+commit: 2c464e57b1ef71be3482c990465685472519536f
+installed: 2026-11-19
+upstream license: none declared (public installable via skills.sh; verify before redistributing)
+update: re-run the sparse checkout above and replace this directory, then bump commit
