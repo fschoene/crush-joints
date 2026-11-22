@@ -162,8 +162,13 @@ namespace CrushJoints
         g.setFont(uiLabelFont());
         g.drawText(label.toUpperCase(), labelArea, juce::Justification::centred, false);
 
+        const auto decibels = juce::Decibels::gainToDecibels(level, kMinDecibels);
+        const auto shownDb = decibels > -0.05f ? 0.0f : decibels;
+
+        g.setColour(ink.withAlpha(0.8f));
         g.setFont(uiLabelFont(8.5f));
-        g.drawText("-60", scaleArea, juce::Justification::centred, false);
+        g.drawText(juce::String(juce::roundToInt(shownDb)), scaleArea,
+                   juce::Justification::centred, false);
 
         auto barArea = inner;
         g.setColour(ink.withAlpha(0.08f));

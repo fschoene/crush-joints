@@ -203,7 +203,7 @@ namespace CrushJoints
         if (shouldDrawButtonAsDown)
             fill = fill.darker(0.08f);
         else if (shouldDrawButtonAsHighlighted)
-            fill = isOn ? fill.brighter(0.08f) : tokens.paper2;
+            fill = (isOn || primary) ? fill.brighter(0.08f) : tokens.paper2;
 
         const auto radius = tokens.buttonRadius;
 

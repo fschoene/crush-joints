@@ -299,8 +299,9 @@ Native JUCE components with an 860×440 design resolution, scaled as one
 - Knobs use `RotaryHorizontalVerticalDrag` without a built-in text box; each
   knob has an uppercase label, a padlock and a separate value label. The value
   label is updated from `Slider::onValueChange`, so host automation and presets
-  stay in sync. Double-click resets to the parameter default; the right-click
-  menu also provides Type value…, Linear/Circular drag and MIDI Learn.
+  stay in sync. Clicking a value box opens a text editor for typing a value;
+  double-click resets to the parameter default, and the right-click menu also
+  provides Type value…, Linear/Circular drag and MIDI Learn.
 - On/off and Phat are `ToggleButton`s drawn as two-position switches; Gain
   Match uses a label-first variant.
 - Switching a module off dims its knobs, labels, values, locks and foot strip
@@ -313,8 +314,8 @@ Native JUCE components with an 860×440 design resolution, scaled as one
 - YOLO Randomize is drawn as a hazard-striped button and reported as `YOLO` in
   the footer status.
 - Meters are segmented vertical peak meters with peak hold and a latched clip
-  indicator; the top segments turn the semantic clip colour and clicking the
-  meter clears both clip indicators.
+  indicator; the top segments turn the semantic clip colour, the live dB number
+  sits at the bottom, and clicking the meter clears both clip indicators.
 - The duotone foot strips show live module activity: an input scope, the
   Tube/Mech transfer curve, the cutoff/resonance response, compressor gain
   reduction and output density. The processor publishes a lock-free input-scope

@@ -66,7 +66,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
 
     // ---- Title ---------------------------------------------------------------
     titleLabel.setText("CRUSHJOINTS", juce::dontSendNotification);
-    titleLabel.setFont(CrushJoints::uiWordmarkFont(20.0f));
+    titleLabel.setFont(CrushJoints::uiWordmarkFont(22.0f));
     titleLabel.setJustificationType(juce::Justification::centredLeft);
     titleLabel.setColour(juce::Label::textColourId, lookAndFeel.getTokens().ink);
     addToContent(titleLabel);
@@ -207,8 +207,15 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     {
         label.setFont(CrushJoints::uiValueFont());
         label.setJustificationType(juce::Justification::centred);
-        label.setInterceptsMouseClicks(false, false);
         label.getProperties().set("valueBox", true);
+        label.setEditable(true, true, false);
+        label.setInterceptsMouseClicks(true, false);
+        label.setMouseCursor(juce::MouseCursor::IBeamCursor);
+        label.onEditorHide = [&label, &slider]
+        {
+            const auto value = slider.getValueFromText(label.getText());
+            slider.setValue(value, juce::sendNotificationSync);
+        };
         label.setText(slider.getTextFromValue(slider.getValue()),
                       juce::dontSendNotification);
         addToContent(label);
@@ -668,7 +675,7 @@ void CrushJointsAudioProcessorEditor::layoutContent()
 
     // ---- Header --------------------------------------------------------------
     auto header = area.removeFromTop(34);
-    titleLabel.setBounds(header.removeFromLeft(160));
+    titleLabel.setBounds(header.removeFromLeft(170));
     header.removeFromLeft(8);
 
     abLabel.setBounds(header.removeFromLeft(30));
@@ -812,6 +819,10 @@ void CrushJointsAudioProcessorEditor::layoutContent()
 
         auto footArea = interior.removeFromBottom(40);
         foot.setBounds(footArea);
+
+        // Keep the bottom switch row at the same height as the Gain MATCH
+        // row, whose status line occupies this strip.
+        interior.removeFromBottom(16);
 
         if (twoToggleRows)
         {
