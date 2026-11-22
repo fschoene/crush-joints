@@ -211,10 +211,14 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
         label.setEditable(true, true, false);
         label.setInterceptsMouseClicks(true, false);
         label.setMouseCursor(juce::MouseCursor::IBeamCursor);
-        label.onEditorHide = [&label, &slider]
+        juce::Component::SafePointer<juce::Slider> safeSlider(&slider);
+        label.onEditorHide = [&label, safeSlider]
         {
-            const auto value = slider.getValueFromText(label.getText());
-            slider.setValue(value, juce::sendNotificationSync);
+            if (safeSlider != nullptr)
+            {
+                const auto value = safeSlider->getValueFromText(label.getText());
+                safeSlider->setValue(value, juce::sendNotificationSync);
+            }
         };
         label.setText(slider.getTextFromValue(slider.getValue()),
                       juce::dontSendNotification);
