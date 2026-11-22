@@ -239,13 +239,6 @@ namespace CrushJoints
                                           : ((isOn || primary) ? tokens.accent : tokens.ink)));
         g.drawRoundedRectangle(bounds, radius, tokens.borderWidth);
 
-        if (button.getComponentID() == "style")
-        {
-            g.setColour(tokens.accent);
-            g.fillRoundedRectangle(7.0f, bounds.getCentreY() - 4.0f,
-                                   8.0f, 8.0f, 1.5f);
-        }
-
         if (button.hasKeyboardFocus(true))
             drawFocusRing(g, bounds);
     }
@@ -266,15 +259,26 @@ namespace CrushJoints
                         : tokens.dimInk);
 
         const bool hasSwatch = button.getComponentID() == "style";
-        auto textArea = button.getLocalBounds().reduced(4, 0);
+        auto bounds = button.getLocalBounds().toFloat();
+        const auto text = button.getButtonText().toUpperCase();
 
         if (hasSwatch)
-            textArea.removeFromLeft(18);
+        {
+            const auto textWidth = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), text);
+            auto textArea = juce::Rectangle<float>(bounds.getCentreX() - textWidth * 0.5f,
+                                                   bounds.getY(), textWidth + 1.0f,
+                                                   bounds.getHeight());
+            g.drawText(text, textArea, juce::Justification::centredLeft, false);
 
-        g.drawText(button.getButtonText().toUpperCase(), textArea,
-                   hasSwatch ? juce::Justification::centredLeft
-                             : juce::Justification::centred,
-                   false);
+            g.setColour(tokens.accent);
+            g.fillRoundedRectangle(textArea.getX() - 13.0f,
+                                   bounds.getCentreY() - 4.0f, 8.0f, 8.0f, 1.5f);
+        }
+        else
+        {
+            g.drawText(text, bounds.reduced(4.0f, 0.0f),
+                       juce::Justification::centred, false);
+        }
     }
 
     juce::Font CrushJointsLookAndFeel::getTextButtonFont(juce::TextButton&, int)

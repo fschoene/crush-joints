@@ -766,8 +766,9 @@ void CrushJointsAudioProcessorEditor::layoutContent()
         const int lockGap = knob.lock != nullptr ? 2 : 0;
         const int cellHeight = knobSize + 2 + 14 + 4 + 20;
 
+        const int knobOffset = knob.big ? 0 : (92 - 56) / 2;
         auto cell = cellArea.withHeight(juce::jmin(cellArea.getHeight(), cellHeight));
-        cell.setY(cellArea.getY());
+        cell.setY(cellArea.getY() + knobOffset);
 
         auto knobArea = cell.removeFromTop(knobSize);
         knob.slider->setBounds(knobArea.withSizeKeepingCentre(knobSize, knobSize));
@@ -797,6 +798,10 @@ void CrushJointsAudioProcessorEditor::layoutContent()
 
         auto footArea = interior.removeFromBottom(40);
         gainFoot.setBounds(footArea);
+
+        // Align Match with the compressor's On row, which sits one switch
+        // row higher than Phat.
+        interior.removeFromBottom(28);
 
         auto statusRow = interior.removeFromBottom(16);
         gainMatchLabel.setBounds(statusRow);
@@ -828,13 +833,18 @@ void CrushJointsAudioProcessorEditor::layoutContent()
         // row, whose status line occupies this strip.
         interior.removeFromBottom(16);
 
+        if (! twoToggleRows)
+            interior.removeFromBottom(28);
+
         if (twoToggleRows)
         {
             auto secondRow = interior.removeFromBottom(24);
             toggle2->setBounds(secondRow.withSizeKeepingCentre(
                 juce::jmin(secondRow.getWidth(), 100), 24));
 
-            auto firstRow = interior.removeFromBottom(28);
+            interior.removeFromBottom(4);
+
+            auto firstRow = interior.removeFromBottom(24);
             toggle1.setBounds(firstRow.withSizeKeepingCentre(
                 juce::jmin(firstRow.getWidth(), 100), 24));
         }

@@ -280,6 +280,9 @@ Native JUCE components with an 860×440 design resolution, scaled as one
   chip and a “drag to reorder” hint.
 - Six columns: Gain, Distortion, Filter, Compressor, Master and Levels. Every
   module has a 40 px foot strip; the Levels column has the segmented meters.
+- Small-knob centres align with the large Input and Amount centres. Match and
+  every module On switch share the compressor On row; Phat sits one row below
+  it.
 - Footer readout: preset/MIDI-learn message on the left, a short status tag
   (`Ready`, `Learn`, `YOLO`, `Clip`) on the right.
 - Two skins ship: **risograph** (off-white paper, ink structure, orange state,
