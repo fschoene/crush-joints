@@ -1,4 +1,5 @@
 #include "CrushJointsLookAndFeel.h"
+#include "AnimatedToggleButton.h"
 
 #include <cmath>
 
@@ -290,6 +291,11 @@ namespace CrushJoints
         const bool on = button.getToggleState();
         const bool labelFirst = static_cast<bool>(button.getProperties()["labelFirst"]);
 
+        float position = on ? 1.0f : 0.0f;
+
+        if (auto* animated = dynamic_cast<const AnimatedToggleButton*>(&button))
+            position = animated->getTogglePosition();
+
         constexpr float switchWidth = 44.0f;
         constexpr float switchHeight = 22.0f;
 
@@ -306,12 +312,12 @@ namespace CrushJoints
         const auto trackRadius = tokens.pillToggles ? switchHeight * 0.5f
                                                     : tokens.cornerRadius;
 
-        auto trackFill = on ? tokens.accent : tokens.paper2;
+        auto trackFill = tokens.paper2.interpolatedWith(tokens.accent, position);
 
         if (shouldDrawButtonAsDown)
             trackFill = trackFill.darker(0.08f);
         else if (shouldDrawButtonAsHighlighted)
-            trackFill = on ? trackFill.brighter(0.08f) : tokens.paper;
+            trackFill = trackFill.brighter(0.08f);
 
         g.setColour(trackFill);
         g.fillRoundedRectangle(switchArea, trackRadius);
@@ -319,12 +325,12 @@ namespace CrushJoints
         g.drawRoundedRectangle(switchArea, trackRadius, tokens.borderWidth);
 
         const auto knobSize = switchHeight - 4.0f;
-        const auto knobX = on ? switchArea.getRight() - knobSize - 2.0f
-                              : switchArea.getX() + 2.0f;
+        const auto travel = switchArea.getWidth() - knobSize - 4.0f;
+        const auto knobX = switchArea.getX() + 2.0f + travel * position;
         auto knob = juce::Rectangle<float>(knobX, switchArea.getCentreY() - knobSize * 0.5f,
                                            knobSize, knobSize);
 
-        g.setColour(on ? tokens.paper : tokens.ink);
+        g.setColour(tokens.ink.interpolatedWith(tokens.paper, position));
         g.fillRoundedRectangle(knob, tokens.pillToggles ? knobSize * 0.5f : 1.5f);
 
         g.setColour(button.isEnabled() ? tokens.ink : tokens.dimInk);

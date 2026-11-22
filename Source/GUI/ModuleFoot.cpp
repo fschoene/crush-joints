@@ -111,6 +111,7 @@ namespace CrushJoints
     void ModuleFoot::paintDistortion(juce::Graphics& g, juce::Rectangle<float> bounds) const
     {
         const auto ink = findColour(CrushJointsLookAndFeel::inkColourId);
+        const auto accent = findColour(CrushJointsLookAndFeel::accentColourId);
         const auto tube = parameter1 != nullptr ? parameter1->getValue() : 0.0f;
         const auto mech = parameter2 != nullptr ? parameter2->getValue() : 0.0f;
         const auto drive = juce::jlimit(0.0f, 1.0f, 0.5f * (tube + mech));
@@ -120,26 +121,90 @@ namespace CrushJoints
         g.drawLine(bounds.getX(), bounds.getBottom() - 2.0f,
                    bounds.getRight(), bounds.getBottom() - 2.0f, 1.0f);
 
-        juce::Path curve;
+        auto transfer = [&bounds, amount](float xNorm)
+        {
+            const auto x = xNorm * 2.0f - 1.0f;
+            const auto y = std::tanh(x * amount) / std::tanh(amount);
+            return bounds.getCentreY() - y * bounds.getHeight() * 0.42f;
+        };
+
+        juce::Path base;
 
         for (int i = 0; i <= 48; ++i)
         {
             const auto xNorm = static_cast<float>(i) / 48.0f;
-            const auto x = xNorm * 2.0f - 1.0f;
-            const auto y = std::tanh(x * amount) / std::tanh(amount);
             const auto px = bounds.getX() + xNorm * bounds.getWidth();
-            const auto py = bounds.getCentreY() - y * bounds.getHeight() * 0.42f;
+            const auto py = transfer(xNorm);
 
             if (i == 0)
-                curve.startNewSubPath(px, py);
+                base.startNewSubPath(px, py);
             else
-                curve.lineTo(px, py);
+                base.lineTo(px, py);
         }
 
         g.setColour(ink);
-        g.strokePath(curve, juce::PathStrokeType(2.0f,
-                                                 juce::PathStrokeType::curved,
-                                                 juce::PathStrokeType::rounded));
+        g.strokePath(base, juce::PathStrokeType(2.0f,
+                                                juce::PathStrokeType::curved,
+                                                juce::PathStrokeType::rounded));
+
+        // Tube: a high-frequency ripple whose depth follows the Tube drive,
+        // suggesting the extra upper harmonics.
+        if (tube > 0.005f)
+        {
+            juce::Path tubeCurve;
+
+            for (int i = 0; i <= 96; ++i)
+            {
+                const auto xNorm = static_cast<float>(i) / 96.0f;
+                const auto envelope = 1.0f - 0.35f * std::abs(xNorm * 2.0f - 1.0f);
+                const auto ripple = tube * 0.10f * envelope
+                                    * std::sin(xNorm * juce::MathConstants<float>::twoPi * 9.0f
+                                               + phase * juce::MathConstants<float>::twoPi * 2.0f);
+                const auto px = bounds.getX() + xNorm * bounds.getWidth();
+                const auto py = transfer(xNorm) - ripple * bounds.getHeight();
+
+                if (i == 0)
+                    tubeCurve.startNewSubPath(px, py);
+                else
+                    tubeCurve.lineTo(px, py);
+            }
+
+            g.setColour(accent.withAlpha(0.55f + 0.45f * tube));
+            g.strokePath(tubeCurve, juce::PathStrokeType(1.3f,
+                                                         juce::PathStrokeType::curved,
+                                                         juce::PathStrokeType::rounded));
+        }
+
+        // Mech: a progressively harder transfer curve, drawn dashed so both
+        // modifications stay readable at the same time.
+        if (mech > 0.005f)
+        {
+            const auto hardness = 1.0f + mech * 3.5f;
+            const auto exponent = amount * hardness;
+
+            juce::Path mechCurve;
+
+            for (int i = 0; i <= 48; ++i)
+            {
+                const auto xNorm = static_cast<float>(i) / 48.0f;
+                const auto x = xNorm * 2.0f - 1.0f;
+                const auto y = std::tanh(x * exponent) / std::tanh(exponent);
+                const auto px = bounds.getX() + xNorm * bounds.getWidth();
+                const auto py = bounds.getCentreY() - y * bounds.getHeight() * 0.42f;
+
+                if (i == 0)
+                    mechCurve.startNewSubPath(px, py);
+                else
+                    mechCurve.lineTo(px, py);
+            }
+
+            juce::Path dashed;
+            const float dashes[] = { 4.0f, 3.0f };
+            juce::PathStrokeType(1.2f).createDashedStroke(dashed, mechCurve, dashes, 2);
+
+            g.setColour(ink.withAlpha(0.35f + 0.45f * mech));
+            g.fillPath(dashed);
+        }
     }
 
     void ModuleFoot::paintFilter(juce::Graphics& g, juce::Rectangle<float> bounds) const
@@ -214,6 +279,7 @@ namespace CrushJoints
         const auto levels = processor.getOutputLevels();
         const auto db = juce::Decibels::gainToDecibels(levels.peak, -60.0f);
         const auto norm = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 60.0f);
+        const auto mix = parameter1 != nullptr ? parameter1->getValue() : 1.0f;
         const auto bloom = 0.75f + 0.25f * std::sin(phase * juce::MathConstants<float>::twoPi);
 
         static constexpr float xs[] = { 18, 30, 42, 54, 66, 78, 90, 102, 32, 58, 84, 46 };
@@ -225,7 +291,8 @@ namespace CrushJoints
             const auto y = bounds.getY() + ys[i] / 40.0f * bounds.getHeight();
             const auto radius = 1.4f + 2.0f * norm;
 
-            g.setColour(accent.withAlpha((0.35f + 0.65f * norm) * bloom));
+            g.setColour(accent.withAlpha((0.10f + 0.90f * mix)
+                                         * (0.35f + 0.65f * norm) * bloom));
             g.fillEllipse(x - radius, y - radius, radius * 2.0f, radius * 2.0f);
         }
     }

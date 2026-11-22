@@ -9,6 +9,7 @@
 #include "GUI/ChainStrip.h"
 #include "GUI/RandomizeButton.h"
 #include "GUI/ModuleFoot.h"
+#include "GUI/AnimatedToggleButton.h"
 #include "GUI/FooterBar.h"
 
 using CrushJointsLookAndFeel = CrushJoints::CrushJointsLookAndFeel;
@@ -90,7 +91,7 @@ private:
     juce::Label inputTrimLabel;
     juce::Label inputTrimValue;
     CrushJoints::KnobSlider inputTrimSlider;
-    juce::ToggleButton gainMatchButton;
+    CrushJoints::AnimatedToggleButton gainMatchButton;
     juce::Label gainMatchLabel;
 
     juce::GroupComponent distortionGroup;
@@ -102,7 +103,7 @@ private:
     CrushJoints::KnobSlider mechSlider;
     LockButton tubeLock;
     LockButton mechLock;
-    juce::ToggleButton tubeOnButton;
+    CrushJoints::AnimatedToggleButton tubeOnButton;
 
     juce::GroupComponent filterGroup;
     juce::Label cutoffLabel;
@@ -113,15 +114,15 @@ private:
     CrushJoints::KnobSlider resSlider;
     LockButton cutoffLock;
     LockButton resLock;
-    juce::ToggleButton lpfOnButton;
+    CrushJoints::AnimatedToggleButton lpfOnButton;
 
     juce::GroupComponent compressorGroup;
     juce::Label amountLabel;
     juce::Label amountValue;
     CrushJoints::KnobSlider amountSlider;
     LockButton amountLock;
-    juce::ToggleButton phatButton;
-    juce::ToggleButton compOnButton;
+    CrushJoints::AnimatedToggleButton phatButton;
+    CrushJoints::AnimatedToggleButton compOnButton;
 
     juce::GroupComponent masterGroup;
     juce::GroupComponent metersGroup;
@@ -133,7 +134,7 @@ private:
     CrushJoints::KnobSlider mixSlider;
     LockButton volumeLock;
     LockButton mixLock;
-    juce::ToggleButton masterOnButton;
+    CrushJoints::AnimatedToggleButton masterOnButton;
 
     // Parameter attachments keep the widgets in sync with the APVTS.
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;

@@ -302,8 +302,9 @@ Native JUCE components with an 860×440 design resolution, scaled as one
   stay in sync. Clicking a value box opens a text editor for typing a value;
   double-click resets to the parameter default, and the right-click menu also
   provides Type value…, Linear/Circular drag and MIDI Learn.
-- On/off and Phat are `ToggleButton`s drawn as two-position switches; Gain
-  Match uses a label-first variant.
+- On/off and Phat are `AnimatedToggleButton`s drawn as two-position switches;
+  the knob slides between positions at 60 Hz. Gain Match uses a label-first
+  variant.
 - Switching a module off dims its knobs, labels, values, locks and foot strip
   and draws a hatch (risograph) or halftone wash (duotone) over the panel; the
   On switch stays bright. Master off dims all modules. A locked parameter is
@@ -318,7 +319,10 @@ Native JUCE components with an 860×440 design resolution, scaled as one
   sits at the bottom, and clicking the meter clears both clip indicators.
 - The duotone foot strips show live module activity: an input scope, the
   Tube/Mech transfer curve, the cutoff/resonance response, compressor gain
-  reduction and output density. The processor publishes a lock-free input-scope
+  reduction and output density. The distortion strip draws both drive
+  contributions at once: Tube adds a high-frequency ripple to the transfer
+  curve, while Mech draws a progressively harder dashed curve. Master dot
+  brightness is scaled by Mix. The processor publishes a lock-free input-scope
   ring, compressor reduction and the existing meter peaks; the editor’s 30 Hz
   timer advances a phase and repaints only those strips. The risograph strips
   are static tick rulers.
