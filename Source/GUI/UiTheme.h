@@ -117,7 +117,13 @@ namespace CrushJoints
 
     inline juce::Font uiWordmarkFont(float height = 20.0f)
     {
-        return juce::Font(juce::FontOptions("Arial Black", height, juce::Font::plain));
+        static const bool hasArialBlack =
+            juce::Font::findAllTypefaceNames().contains("Arial Black");
+
+        if (hasArialBlack)
+            return juce::Font(juce::FontOptions("Arial Black", height, juce::Font::plain));
+
+        return juce::Font(juce::FontOptions(height, juce::Font::bold));
     }
 
     inline juce::Font uiModuleTitleFont(float height = 11.0f)

@@ -141,10 +141,12 @@ environment variable.
 `LevelMeter::paint` re-implements the dB mapping of `getNormalisedLevel()`/
 `getLevelText()` instead of calling them — and the dB readout added in `8fef4ad` is a
 third copy of the same mapping. The paint paths also construct `ColourGradient`/`juce::Font`
-objects per repaint (meters, chain strip chips, editor background). Not observable
-today, but the drawn bar, the readout and the screen-reader value can drift apart if one
-copy of the mapping changes. Have `paint()` call the accessors and hoist the reusable
-objects.
+objects per repaint (meters, chain strip chips, editor background). The duotone
+`ModuleFoot` paints add several `juce::Path` objects per 30 Hz frame, and the new skin
+code constructs fonts per paint. Not observable today, but the drawn bar, the readout
+and the screen-reader value can drift apart if one copy of the mapping changes, and the
+allocations add up under animation. Have `paint()` call the accessors and hoist the
+reusable objects/paths.
 
 ---
 

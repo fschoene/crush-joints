@@ -214,11 +214,24 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
         juce::Component::SafePointer<juce::Slider> safeSlider(&slider);
         label.onEditorHide = [&label, safeSlider]
         {
-            if (safeSlider != nullptr)
+            if (safeSlider == nullptr)
+                return;
+
+            const auto text = label.getText().trim();
+            const auto first = text.isNotEmpty() ? text[0] : 0;
+            const bool looksNumeric = text.containsAnyOf("0123456789")
+                                      && (first == '-' || first == '+' || first == '.'
+                                          || (first >= '0' && first <= '9'));
+
+            if (! looksNumeric)
             {
-                const auto value = safeSlider->getValueFromText(label.getText());
-                safeSlider->setValue(value, juce::sendNotificationSync);
+                label.setText(safeSlider->getTextFromValue(safeSlider->getValue()),
+                              juce::dontSendNotification);
+                return;
             }
+
+            const auto value = safeSlider->getValueFromText(text);
+            safeSlider->setValue(value, juce::sendNotificationSync);
         };
         label.setText(slider.getTextFromValue(slider.getValue()),
                       juce::dontSendNotification);
