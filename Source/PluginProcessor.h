@@ -93,6 +93,8 @@ public:
     double getTailLengthSeconds() const override;
 
     //==============================================================================
+    // Host program API. This intentionally exposes the factory bank only:
+    // user presets are managed by the editor and live in the plugin state.
     int getNumPrograms() override;
     int getCurrentProgram() override;
     void setCurrentProgram(int index) override;
@@ -116,6 +118,15 @@ public:
     bool isUserPreset(int programIndex) const;
     int getNumFactoryPresets() const;
     CrushJoints::PresetCategory getPresetCategory(int programIndex) const;
+
+    /** Number of entries in the editor's combined factory + user list. */
+    int getNumUiPrograms() const;
+
+    /** Current entry in the editor's combined factory + user list. */
+    int getCurrentUiProgram() const;
+
+    /** Selects an entry from the editor's combined factory + user list. */
+    void selectProgram(int index);
 
     //==============================================================================
     // A/B comparison
@@ -203,7 +214,13 @@ private:
     // A/B parameter snapshots (normalised 0..1 values) and active slot.
     ParameterSnapshot abSlots[2] {};
     int activeABSlot = 0;
+    // Combined editor index (factory first, then user).
     std::atomic<int> currentProgram { 0 };
+
+    // Last factory program exposed to the host. When a UI-only user preset is
+    // active, this stays on the last factory program so the hosted Program
+    // parameter and the plugin state agree.
+    std::atomic<int> hostProgram { 0 };
     mutable juce::CriticalSection abLock;
 
     std::array<std::atomic<bool>, numLockableParameters> parameterLocks {};

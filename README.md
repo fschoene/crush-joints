@@ -87,7 +87,9 @@ Run the offline tests with:
 ```
 
 User presets are saved to
-`~/Library/Application Support/CrushJoints/Presets.xml` on macOS.
+`~/Library/Application Support/CrushJoints/Presets.xml` on macOS. They appear in
+the plugin's own preset list; the host program list stays on the stable 32
+factory presets.
 
 ## Development
 

@@ -227,10 +227,11 @@ Notes:
   `~/Library/Application Support/CrushJoints/Presets.xml` on macOS
   (`userApplicationDataDirectory`, so the same code works elsewhere).
 - Program indices: Default `0`, CrushClone `1–11`, Legacy/Original `12–31`,
-  user presets from `32` in insertion order. `getNumPrograms()` returns the
-  combined count. The editor puts Default at the top outside the groups, then
-  displays Legacy/Original, CrushClone and User, mapping combo IDs back to
-  program indices.
+  user presets from `32` in insertion order. The host program API exposes only
+  the 32 factory presets. The editor uses the combined factory + user list via
+  `getNumUiPrograms()`, `getCurrentUiProgram()` and `selectProgram()`. It puts
+  Default at the top outside the groups, then displays Legacy/Original,
+  CrushClone and User, mapping combo IDs back to combined indices.
 - `saveUserPreset(name)` captures the 12 values and appends or overwrites a user
   preset with the same name (case-insensitive); it returns the combined index or
   −1. Renaming is available through the host API.
@@ -240,18 +241,28 @@ Notes:
 
 ### Program API
 
-- `getCurrentProgram()` returns the real index.
-- `setCurrentProgram(index)` applies the preset, updates the active A/B slot,
-  calls `updateHostDisplay()` and broadcasts a change so the editor follows
-  host-driven changes.
-- `getProgramName(index)` returns the raw preset name.
-- `changeProgramName(index, newName)` renames user presets only.
+- `getNumPrograms()`, `getCurrentProgram()`, `setCurrentProgram(index)` and
+  `getProgramName(index)` expose the **factory bank only**. The host program
+  list therefore has a stable 32 entries; adding or deleting user presets does
+  not change its step count or decode.
+- `setCurrentProgram(index)` applies a factory preset, updates the active A/B
+  slot, calls `updateHostDisplay()` and broadcasts a change.
+- `getNumUiPrograms()`, `getCurrentUiProgram()` and `selectProgram(index)` are
+  editor-only and use the combined factory + user list.
+- `currentProgram` stores the combined editor index. `hostProgram` stores the
+  last factory index shown to the host; it is preserved when a user preset is
+  selected, so the hosted Program value and the plugin state agree.
+- `getProgramName(index)` returns the name for a combined index; the host only
+  asks for factory indices.
+- `changeProgramName(index, newName)` still renames user presets by combined
+  index; the host never sees those indices.
 
 ### State
 
 `getStateInformation`/`setStateInformation` serialise the APVTS tree plus:
 
-- `currentProgram`,
+- `currentProgram` (editor combined index),
+- `hostProgram` (last factory index exposed to the host),
 - `knobDragMode`,
 - `yoloRandomize`,
 - `uiStyle`,
@@ -262,8 +273,9 @@ Notes:
 - a versioned `MIDI` child tree with the CC number assigned to each parameter
   by ID.
 
-On restore the stored parameter values are authoritative; the program index is
-for display and is clamped if the user bank changed. Legacy state without an
+On restore the stored parameter values are authoritative. `currentProgram` is
+clamped to the combined editor list if the user bank changed; `hostProgram` is
+clamped to the stable factory bank. Legacy state without an
 `AB` child initialises both slots from the restored parameters; missing lock
 flags default to unlocked.
 

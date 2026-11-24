@@ -48,7 +48,7 @@ build/CrushJointsProcessorTests_artefacts/Release/CrushJointsProcessorTests
 | Oversampling | ⚠️ not in path | deliberate: matches the original, keeps the dry/wet path latency-free |
 | Factory presets | ✅ working | Default + 20 Legacy/Original + 11 CrushClone, grouped |
 | User presets | ✅ working | save, overwrite, delete; XML in user app data |
-| Program API | ✅ working | real current program, host names and renames |
+| Program API | ✅ working | factory-only host program list; combined factory + user list in the editor; host current program follows the last factory preset when a user preset is active |
 | A/B comparison | ✅ working | processor snapshots; A/B and copy in the editor |
 | GUI shell | ⚠️ partial | two switchable skins (risograph/duotone), labels, readout, reset, locks, resizing, bypass dimming, gain staging, segmented meters, knob modes/MIDI Learn, safe Randomize with YOLO mode, CHAIN strip, activity strips, tab order, focus rings and accessibility labels; full screen-reader validation is still pending |
 | Host validation | ✅ Reaper + validators | pluginval and auval pass; Reaper manual pass covers automation, presets, reload, A/B and bypass. Logic not installed |

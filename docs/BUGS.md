@@ -32,6 +32,11 @@ Severity classes:
   Boom slot is dropped, not shifted) (`670ded7`, adapted in `dbab914`).
 - **M2** — AU parameter order: all parameters now carry version hints (legacy = 1,
   Input/Gain Match = 2) (`670ded7`; the Boom parameter was removed later in `dbab914`).
+- **M3** — user presets were removed from the host program list. The host now sees
+  only the stable 32 factory programs; the editor keeps a combined factory + user
+  list, and the plugin state preserves both the editor index and the last factory
+  index shown to the host. This removes the program-count-dependent decode that
+  could apply a different preset when the user bank changed.
 - **M4** — safe preset-library write (memory buffer, `.tmp` sibling, size check, single
   replace) (`f3c1b2f`).
 - **M5** — `nan`/`inf` rejected with finite fallback; file-size cap; DTD/DOCTYPE files
@@ -66,28 +71,7 @@ Severity classes:
 
 ## Open
 
-### M3. User presets in the host program list: a changed library makes saved programs decode to other presets
-
-`getNumPrograms()` returns factory + user presets
-(`CrushJointsAudioProcessor::getNumPrograms`). The VST3 wrapper encodes the Program
-parameter with `stepCount = getNumPrograms() - 1` and decodes a saved normalised value as
-`jmin(stepCount, v * (stepCount + 1))` (`juce_audio_plugin_client_VST3.cpp:1086-1089`),
-then calls `setCurrentProgram` when the result differs from `getCurrentProgram()`
-(`:1043-1046`).
-
-Concretely: a project saved while the library had 33 programs stores program 31 as
-`31/32`. If the user later saves another user preset (34 programs), the host's replay of
-the stored value decodes to `31/32 × 34 → 32` and the wrapper calls `setCurrentProgram(32)`,
-which `applyPreset` executes — overwriting the just-restored project with a different
-preset. The plugin saves `currentProgram` inside its own state, which makes the
-*unchanged-library* case a no-op and hides the problem in testing; it fails exactly when
-the library changed between saving and restoring.
-
-**Fix:** keep the host program list to the factory bank only and manage user presets in a
-UI-only list. This is a deliberate, test-pinned design today, so changing it is a product
-decision — but the current design corrupts projects in the scenario above.
-
----
+No major issues are open. The remaining items are the habits and test gaps below.
 
 ## Habits
 

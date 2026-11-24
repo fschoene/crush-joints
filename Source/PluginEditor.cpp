@@ -121,7 +121,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
         const auto index = presetBox.getSelectedId() - 1;
 
         if (index >= 0)
-            processorRef.setCurrentProgram(index);
+            processorRef.selectProgram(index);
     };
     addToContent(presetBox);
 
@@ -1246,7 +1246,7 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
     updatingPresetBox = true;
     presetBox.clear(juce::dontSendNotification);
 
-    const int numPresets = processorRef.getNumPrograms();
+    const int numPresets = processorRef.getNumUiPrograms();
 
     const auto addCategory = [this, numPresets](CrushJoints::PresetCategory category,
                                                 const juce::String& heading)
@@ -1293,7 +1293,7 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
 
     chainStrip.setOrder(processorRef.getChainOrder());
 
-    const int currentProgram = processorRef.getCurrentProgram();
+    const int currentProgram = processorRef.getCurrentUiProgram();
     presetBox.setSelectedId(juce::jlimit(1, juce::jmax(1, numPresets), currentProgram + 1),
                             juce::dontSendNotification);
     updatingPresetBox = false;
@@ -1355,7 +1355,7 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
 
 void CrushJointsAudioProcessorEditor::showSavePresetDialog()
 {
-    const int currentProgram = processorRef.getCurrentProgram();
+    const int currentProgram = processorRef.getCurrentUiProgram();
     auto defaultName = processorRef.getProgramName(currentProgram);
 
     if (! processorRef.isUserPreset(currentProgram))
@@ -1392,7 +1392,7 @@ void CrushJointsAudioProcessorEditor::showSavePresetDialog()
 
 void CrushJointsAudioProcessorEditor::showDeletePresetDialog()
 {
-    const int currentProgram = processorRef.getCurrentProgram();
+    const int currentProgram = processorRef.getCurrentUiProgram();
 
     if (! processorRef.isUserPreset(currentProgram))
         return;

@@ -238,6 +238,9 @@ the layout.
   belong in the plugin state.
 - Keyboard focus order, focus rings and accessibility labels are implemented;
   screen-reader testing remains manual.
+- The host program list is the stable 32-preset factory bank. User presets are
+  editor-only and preserved in the plugin state, so changing the user bank no
+  longer changes the host Program parameter's value space.
 
 ## Version 3 — planned sound shaping (not started)
 

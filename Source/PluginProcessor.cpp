@@ -746,12 +746,17 @@ juce::AudioProcessorEditor* CrushJointsAudioProcessor::createEditor()
 //==============================================================================
 int CrushJointsAudioProcessor::getNumPrograms()
 {
-    return presets.getNumPresets();
+    return presets.getNumFactoryPresets();
 }
 
 int CrushJointsAudioProcessor::getNumFactoryPresets() const
 {
     return presets.getNumFactoryPresets();
+}
+
+int CrushJointsAudioProcessor::getNumUiPrograms() const
+{
+    return presets.getNumPresets();
 }
 
 bool CrushJointsAudioProcessor::isUserPreset(int programIndex) const
@@ -766,16 +771,40 @@ CrushJoints::PresetCategory CrushJointsAudioProcessor::getPresetCategory(int pro
 
 int CrushJointsAudioProcessor::getCurrentProgram()
 {
-    return currentProgram.load();
+    const int factoryCount = presets.getNumFactoryPresets();
+
+    if (factoryCount <= 0)
+        return 0;
+
+    return juce::jlimit(0, factoryCount - 1, hostProgram.load());
+}
+
+int CrushJointsAudioProcessor::getCurrentUiProgram() const
+{
+    return juce::jlimit(0, juce::jmax(0, getNumUiPrograms() - 1),
+                        currentProgram.load());
 }
 
 void CrushJointsAudioProcessor::setCurrentProgram(int index)
 {
-    if (index < 0 || index >= getNumPrograms())
+    // Hosts only see the factory bank. User presets are editor-only.
+    if (index < 0 || index >= presets.getNumFactoryPresets())
+        return;
+
+    selectProgram(index);
+}
+
+void CrushJointsAudioProcessor::selectProgram(int index)
+{
+    if (index < 0 || index >= getNumUiPrograms())
         return;
 
     applyPreset(presets.getPreset(index));
     currentProgram.store(index);
+
+    if (index < presets.getNumFactoryPresets())
+        hostProgram.store(index);
+
     storeCurrentParametersInSlot(getActiveABSlot());
 
     updateHostDisplay();
@@ -784,7 +813,7 @@ void CrushJointsAudioProcessor::setCurrentProgram(int index)
 
 const juce::String CrushJointsAudioProcessor::getProgramName(int index)
 {
-    if (index >= 0 && index < getNumPrograms())
+    if (index >= 0 && index < getNumUiPrograms())
         return presets.getPreset(index).name;
 
     return "Default";
@@ -834,9 +863,14 @@ bool CrushJointsAudioProcessor::deleteUserPreset(int programIndex)
 
     if (wasCurrent)
     {
-        currentProgram.store(juce::jlimit(0, juce::jmax(0, getNumPrograms() - 1),
-                                          programIndex > 0 ? programIndex - 1 : 0));
-        applyPreset(presets.getPreset(currentProgram.load()));
+        const int fallback = juce::jlimit(0, juce::jmax(0, getNumUiPrograms() - 1),
+                                          programIndex > 0 ? programIndex - 1 : 0);
+        currentProgram.store(fallback);
+
+        if (fallback < presets.getNumFactoryPresets())
+            hostProgram.store(fallback);
+
+        applyPreset(presets.getPreset(fallback));
         storeCurrentParametersInSlot(getActiveABSlot());
     }
     else if (wasBeforeCurrent)
@@ -1138,6 +1172,7 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     state.setProperty("knobDragMode", knobDragMode.load(), nullptr);
     state.setProperty("yoloRandomize", yoloRandomize.load() ? 1 : 0, nullptr);
     state.setProperty("uiStyle", uiStyle.load(), nullptr);
+    state.setProperty("hostProgram", hostProgram.load(), nullptr);
 
     juce::ValueTree abState("AB");
     abState.setProperty("version", 2, nullptr);
@@ -1233,6 +1268,8 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     knobDragMode.store(juce::jlimit(0, 1, static_cast<int>(state.getProperty("knobDragMode", 0))));
     yoloRandomize.store(static_cast<int>(state.getProperty("yoloRandomize", 0)) != 0);
     uiStyle.store(juce::jlimit(0, 1, static_cast<int>(state.getProperty("uiStyle", 0))));
+    hostProgram.store(juce::jlimit(0, juce::jmax(0, presets.getNumFactoryPresets() - 1),
+                                   static_cast<int>(state.getProperty("hostProgram", 0))));
 
     auto abState = state.getChildWithName("AB");
     auto lockState = state.getChildWithName("LOCKS");
@@ -1245,6 +1282,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     state.removeProperty("knobDragMode", nullptr);
     state.removeProperty("yoloRandomize", nullptr);
     state.removeProperty("uiStyle", nullptr);
+    state.removeProperty("hostProgram", nullptr);
 
     if (abState.isValid())
         state.removeChild(abState, nullptr);
@@ -1447,7 +1485,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
             lockState.isValid() && static_cast<bool>(lockState.getProperty(propertyName, false)));
     }
 
-    currentProgram.store(juce::jlimit(0, juce::jmax(0, getNumPrograms() - 1),
+    currentProgram.store(juce::jlimit(0, juce::jmax(0, getNumUiPrograms() - 1),
                                       currentProgram.load()));
 
     // The host already owns the state it just restored. Notifying it here can

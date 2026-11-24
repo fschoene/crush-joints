@@ -1277,16 +1277,62 @@ namespace
 
             const int index = processor.saveUserPreset("Processor Test");
             check(index == 32, "processor saves a user preset at the end of the bank");
-            check(processor.getNumPrograms() == 33, "saved preset extends the program list");
+            check(processor.getNumPrograms() == 32,
+                  "the host program list stays factory-only");
+            check(processor.getNumUiPrograms() == 33,
+                  "the editor list includes the user preset");
             check(processor.isUserPreset(32), "saved preset is user-owned");
             check(processor.getPresetCategory(32) == CrushJoints::PresetCategory::user,
                   "saved preset is in the user category");
-            check(processor.getCurrentProgram() == 32, "saved preset becomes current");
+            check(processor.getCurrentUiProgram() == 32,
+                  "saved preset becomes the editor current program");
+            check(processor.getCurrentProgram() == 0,
+                  "the host current program falls back to Default for a user preset");
             check(processor.getProgramName(32) == "Processor Test", "saved preset name");
 
+            // Host program calls cannot select the editor-only user preset.
+            processor.setCurrentProgram(3);
+            check(processor.getCurrentUiProgram() == 3,
+                  "host program selection updates the editor index");
+            processor.setCurrentProgram(32);
+            check(processor.getCurrentUiProgram() == 3,
+                  "host program selection ignores user preset indices");
+
+            processor.selectProgram(32);
+            check(processor.getCurrentUiProgram() == 32,
+                  "the editor can select the user preset");
+            check(processor.getCurrentProgram() == 3,
+                  "the host current program stays on the last factory program");
+
+            const auto userTube = getValue(processor, "tube");
+            const auto userCutoff = getValue(processor, "cutoff");
+            juce::MemoryBlock userState;
+            processor.getStateInformation(userState);
+
+            processor.setCurrentProgram(0);
+            processor.setStateInformation(userState.getData(),
+                                          static_cast<int>(userState.getSize()));
+
+            check(processor.getCurrentUiProgram() == 32,
+                  "the editor user selection survives state restore");
+            check(processor.getCurrentProgram() == 3,
+                  "the host program index survives state restore");
+            checkClose(getValue(processor, "tube"), userTube, 1.0e-4f,
+                       "user preset parameters survive state restore");
+            checkClose(getValue(processor, "cutoff"), userCutoff, 1.0e-3f,
+                       "user preset cutoff survives state restore");
+            check(processor.getNumPrograms() == 32,
+                  "host program count is unaffected by the user bank");
+
             check(processor.deleteUserPreset(32), "processor deletes a user preset");
-            check(processor.getNumPrograms() == 32, "delete restores the factory count");
-            check(processor.getCurrentProgram() == 31, "delete falls back to the previous program");
+            check(processor.getNumPrograms() == 32,
+                  "delete leaves the host program count unchanged");
+            check(processor.getNumUiPrograms() == 32,
+                  "delete restores the editor factory count");
+            check(processor.getCurrentUiProgram() == 31,
+                  "delete falls back to the previous program");
+            check(processor.getCurrentProgram() == 31,
+                  "delete falls back to the previous host program");
         }
 
         tempFile.deleteFile();
