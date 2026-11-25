@@ -45,6 +45,8 @@ crush-joints/
     │   ├── ChainStrip.h/.cpp              # draggable stage-order strip
     │   ├── KnobSlider.h                   # rotary slider with right-click menu
     │   ├── LevelMeter.h/.cpp              # input/output peak meters
+    │   ├── PresetSelector.h               # preset combo with the cascading menu
+    │   ├── PresetSearchPanel.h/.cpp       # preset search call-out
     │   └── LockButton.h/.cpp              # padlock button for randomize locks
     ├── DSP/
     │   ├── Distortion.h/.cpp       # Tube + Mech waveshapers
@@ -238,6 +240,15 @@ Notes:
 - `deleteUserPreset(index)` only accepts user presets; deleting the active
   program falls back to the previous one.
 - Factory presets cannot be renamed or deleted.
+- Favourites are preset names stored as `FAVOURITE` elements in the same
+  library file and written under the same lock (`setFavourite`,
+  `getFavouriteIndices`). Names are unique across the bank, so one name list
+  covers factory and user presets; favourites of missing presets are dropped on
+  load, renames carry them over and deletes remove them.
+- `exportUserPresets(file)` writes the user presets without favourites;
+  `importUserPresets(file)` reads a library file without the factory-name
+  filter and appends its presets, giving clashing names a numbered suffix and
+  skipping presets that already exist with identical settings.
 
 ### Program API
 
@@ -287,7 +298,11 @@ Native JUCE components with an 860×440 design resolution, scaled as one
 ### Layout and skins
 
 - Header: wordmark, A/B label and slots, copy, Patch label, preset combo,
-  Save/Delete, Style and Randomize.
+  Save/Delete, Style and Randomize. The preset combo (`PresetSelector`) keeps a
+  flat item list for its label and arrow keys, but its popup is the editor's
+  cascading menu: Default, Favourites, one submenu per bank, then Search,
+  favourite toggle and Import/Export. Search opens `PresetSearchPanel` in a
+  `CallOutBox` inside the scaled content component.
 - Chain strip with draggable Mech/Filter/Tube/Compressor chips, a fixed Master
   chip and a “drag to reorder” hint.
 - Six columns: Gain, Distortion, Filter, Compressor, Master and Levels. Every

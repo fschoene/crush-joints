@@ -160,8 +160,10 @@ Ordered roughly by impact. "Measured" items come from
    CLAP, LV2 or AAX target.
 8. **No CI.** Build and validators are run manually. The GPLv3 `LICENSE` file is
    present.
-9. **User presets are a single XML bank.** No import/export, search, filter or
-   sorting UI. Unreadable files are ignored, leaving the factory bank available.
+9. **User presets are a single XML bank.** The preset menu cascades by bank and
+   offers search, shared favourites and XML import/export; there is no sorting
+   UI and no `.fxp`/`.fxb` import. Unreadable files are ignored, leaving the
+   factory bank available.
 10. **Preset conversion uses measured laws.** The 20 raw values match the
     original `.fxb`; cutoff uses the original knob curve and volume the measured
     `knob^2.737` law. Factory and user presets load correctly in Reaper.

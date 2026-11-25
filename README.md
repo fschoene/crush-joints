@@ -89,7 +89,8 @@ Run the offline tests with:
 User presets are saved to
 `~/Library/Application Support/CrushJoints/Presets.xml` on macOS. They appear in
 the plugin's own preset list; the host program list stays on the stable 32
-factory presets.
+factory presets. The preset menu is grouped by bank and also offers search,
+favourites (shared by all instances) and import/export of user presets.
 
 ## Development
 

@@ -174,6 +174,9 @@ Starts after the v1 release work. Initial scope:
       with Master fixed last (see below).
 - [x] Overhauled styling: two switchable skins (risograph + duotone), a Style
       button, token-driven colours/geometry and module activity strips.
+- [x] Preset browser: a cascading preset menu grouped by bank, search/filter,
+      shared favourites and user preset import/export (promoted from the
+      backlog; see below).
 
 ### Gain staging
 
@@ -230,6 +233,30 @@ output density, driven by lock-free processor snapshots at 30 Hz. The
 animations are deliberately lightweight (no FFT or OpenGL); if profiling shows
 they cost too much they can be reduced to static illustrations without changing
 the layout.
+
+### Preset browser
+
+Promoted from the Workflow backlog (search/filter, favourites, import/export):
+
+- **Cascading menu.** Clicking the PATCH box opens Default, a Favourites
+  submenu and one submenu per bank (Legacy / Original, CrushClone, User), each
+  ticked when it holds the current preset. The box itself keeps the flat list,
+  so the arrow keys still step through every preset.
+- **Search.** "Search presets..." opens a call-out panel: typing filters by
+  preset and bank name (every word must match, case-insensitive), Up/Down and
+  Return pick a result, and a "Favourites only" switch narrows the list.
+- **Favourites.** Any factory or user preset can be a favourite, from the menu
+  ("Add ... to favourites") or the star in the search panel (Ctrl/Cmd+D).
+  Favourites are stored by name as `FAVOURITE` elements in the user library
+  (`Presets.xml`), so all instances share them under the same cross-process
+  lock as the presets; renaming a user preset keeps its favourite and deleting
+  it removes it. Older builds ignore the elements, but a save from an older
+  build drops them.
+- **Import/export.** "Export user presets..." writes the User bank (without
+  favourites) as a library file; "Import presets..." adds the presets of such a
+  file to the User bank. Clashing names get a numbered suffix ("Name (2)"),
+  presets already present with identical settings are skipped, and nothing is
+  overwritten. `.fxp`/`.fxb` import stays in the Legacy compatibility backlog.
 
 ### V2 notes
 
@@ -338,10 +365,10 @@ split with only drive/amount per band, but that is a different product decision.
 
 ### Workflow
 
-- Preset search/filter and comparison.
+- Preset comparison (search/filter, favourites and XML import/export shipped
+  in v2).
 - Session management and auto-save.
-- Favourite presets.
-- Preset import/export (`.FXP`/`.FXB` or JSON).
+- Preset import/export as `.FXP`/`.FXB` or JSON.
 
 ### Technical
 
