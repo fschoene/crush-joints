@@ -42,6 +42,18 @@ namespace CrushJoints
             JUCE_DECLARE_NON_COPYABLE(ScopedFileLock)
         };
 
+        bool haveSameSettings(const Preset& a, const Preset& b)
+        {
+            const auto near = [](float x, float y) { return std::abs(x - y) <= 1.0e-4f * juce::jmax(1.0f, std::abs(x)); };
+
+            return near(a.tube, b.tube) && near(a.mech, b.mech) && a.tubeOn == b.tubeOn
+                && near(a.cutoff, b.cutoff) && near(a.res, b.res) && a.lpfOn == b.lpfOn
+                && near(a.amount, b.amount) && a.phat == b.phat && a.compOn == b.compOn
+                && near(a.volume, b.volume) && near(a.mix, b.mix) && a.masterOn == b.masterOn
+                && near(a.inputTrim, b.inputTrim) && a.gainMatch == b.gainMatch
+                && a.chainOrder == b.chainOrder;
+        }
+
         float finiteAttribute(const juce::XmlElement& element,
                               const char* name,
                               float defaultValue)
@@ -315,6 +327,34 @@ namespace CrushJoints
         });
     }
 
+    juce::String getPresetCategoryName(PresetCategory category)
+    {
+        switch (category)
+        {
+            case PresetCategory::defaultPreset: return "Default";
+            case PresetCategory::legacy:        return "Legacy / Original";
+            case PresetCategory::crushClone:    return "CrushClone";
+            case PresetCategory::user:          return "User";
+        }
+
+        return {};
+    }
+
+    bool presetMatchesSearch(const juce::String& presetName,
+                             const juce::String& bankName,
+                             const juce::String& query)
+    {
+        juce::StringArray words;
+        words.addTokens(query, " \t", "");
+        words.removeEmptyStrings();
+
+        for (const auto& word : words)
+            if (! presetName.containsIgnoreCase(word) && ! bankName.containsIgnoreCase(word))
+                return false;
+
+        return true;
+    }
+
     Presets::Presets(juce::File file)
         : userPresetFile(std::move(file)),
           fileLock(fileLockName(userPresetFile))
@@ -368,25 +408,33 @@ namespace CrushJoints
         }
        #endif
 
+        favourites.clear();
         std::vector<Preset> loaded;
+        juce::StringArray loadedFavourites;
 
-        if (readUserPresetFile(loaded) == ReadResult::ok)
+        if (readUserPresetFile(loaded, loadedFavourites) == ReadResult::ok)
+        {
             userPresets = std::move(loaded);
+            favourites = std::move(loadedFavourites);
+        }
     }
 
     void Presets::reloadUserPresets()
     {
         const juce::ScopedLock lock(presetLock);
         std::vector<Preset> loaded;
+        juce::StringArray loadedFavourites;
 
-        switch (readUserPresetFile(loaded))
+        switch (readUserPresetFile(loaded, loadedFavourites))
         {
             case ReadResult::ok:
                 userPresets = std::move(loaded);
+                favourites = std::move(loadedFavourites);
                 break;
 
             case ReadResult::missing:
                 userPresets.clear();
+                favourites.clear();
                 break;
 
             case ReadResult::unreadable:
@@ -407,20 +455,202 @@ namespace CrushJoints
         return -1;
     }
 
+    bool Presets::isFavourite(int index) const
+    {
+        const juce::ScopedLock lock(presetLock);
+        const auto* preset = presetAt(index);
+        return preset != nullptr && favourites.contains(preset->name, true);
+    }
+
+    bool Presets::setFavourite(int index, bool shouldBeFavourite)
+    {
+        const juce::ScopedLock lock(presetLock);
+        const auto* preset = presetAt(index);
+
+        if (preset == nullptr)
+            return false;
+
+        // Resolve by name after re-reading: indices of user presets can move
+        // when another instance changed the library.
+        const auto name = preset->name;
+        const bool user = isUserPreset(index);
+
+        const ScopedFileLock fileGuard(fileLock);
+
+        if (! fileGuard.isLocked() || ! refreshBeforeWrite())
+            return false;
+
+        if (user && findUserPreset(name) < 0)
+            return false;
+
+        auto updatedFavourites = favourites;
+
+        if (shouldBeFavourite)
+            updatedFavourites.addIfNotAlreadyThere(name, true);
+        else
+            updatedFavourites.removeString(name, true);
+
+        if (updatedFavourites == favourites)
+            return true;
+
+        if (! writeUserPresets(userPresets, updatedFavourites))
+            return false;
+
+        favourites = std::move(updatedFavourites);
+        return true;
+    }
+
+    std::vector<int> Presets::getFavouriteIndices() const
+    {
+        const juce::ScopedLock lock(presetLock);
+        std::vector<int> result;
+
+        for (const auto& name : favourites)
+        {
+            for (int i = 0; i < getNumPresets(); ++i)
+            {
+                if (presetAt(i)->name.equalsIgnoreCase(name))
+                {
+                    result.push_back(i);
+                    break;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    const Preset* Presets::presetAt(int index) const
+    {
+        if (index >= 0 && index < static_cast<int>(factoryPresets.size()))
+            return &factoryPresets[static_cast<size_t>(index)];
+
+        const int userIndex = index - static_cast<int>(factoryPresets.size());
+
+        if (userIndex >= 0 && userIndex < static_cast<int>(userPresets.size()))
+            return &userPresets[static_cast<size_t>(userIndex)];
+
+        return nullptr;
+    }
+
+    bool Presets::exportUserPresets(const juce::File& destination) const
+    {
+        const juce::ScopedLock lock(presetLock);
+
+        if (destination == userPresetFile)
+            return false;
+
+        return writeLibraryFile(destination, userPresets, {});
+    }
+
+    Presets::ImportResult Presets::importUserPresets(const juce::File& source)
+    {
+        const juce::ScopedLock lock(presetLock);
+        ImportResult outcome;
+
+        if (source == userPresetFile)
+            return outcome;
+
+        std::vector<Preset> incoming;
+
+        if (readLibraryFile(source, incoming, nullptr, false) != ReadResult::ok)
+            return outcome;
+
+        const ScopedFileLock fileGuard(fileLock);
+
+        if (! fileGuard.isLocked() || ! refreshBeforeWrite())
+            return outcome;
+
+        auto updated = userPresets;
+
+        const auto nameTaken = [this, &updated](const juce::String& name)
+        {
+            for (const auto& factory : factoryPresets)
+                if (factory.name.equalsIgnoreCase(name))
+                    return true;
+
+            for (const auto& existing : updated)
+                if (existing.name.equalsIgnoreCase(name))
+                    return true;
+
+            return false;
+        };
+
+        for (auto preset : incoming)
+        {
+            preset.category = PresetCategory::user;
+
+            // Already imported, possibly under a numbered name by an
+            // earlier import of the same file?
+            const auto base = preset.name.substring(0, 58).trimEnd();
+            const auto same = std::find_if(updated.begin(), updated.end(),
+                                           [&preset, &base](const Preset& existing)
+                                           {
+                                               const bool sameName = existing.name.equalsIgnoreCase(preset.name)
+                                                   || (existing.name.startsWithIgnoreCase(base + " (")
+                                                       && existing.name.endsWithChar(')'));
+                                               return sameName && haveSameSettings(existing, preset);
+                                           });
+
+            if (same != updated.end())
+            {
+                ++outcome.unchanged;
+                continue;
+            }
+
+            if (nameTaken(preset.name))
+            {
+                juce::String candidate;
+
+                for (int suffix = 2; suffix < 1000; ++suffix)
+                {
+                    candidate = base + " (" + juce::String(suffix) + ")";
+
+                    if (! nameTaken(candidate))
+                        break;
+                }
+
+                if (nameTaken(candidate))
+                    continue;
+
+                preset.name = candidate;
+                ++outcome.renamed;
+            }
+
+            updated.push_back(preset);
+            ++outcome.added;
+        }
+
+        if (outcome.added > 0 && ! writeUserPresets(updated, favourites))
+        {
+            outcome.added = 0;
+            outcome.renamed = 0;
+            outcome.unchanged = 0;
+            return outcome;
+        }
+
+        userPresets = std::move(updated);
+        outcome.ok = true;
+        return outcome;
+    }
+
     bool Presets::refreshBeforeWrite()
     {
         std::vector<Preset> onDisk;
+        juce::StringArray favouritesOnDisk;
 
-        switch (readUserPresetFile(onDisk))
+        switch (readUserPresetFile(onDisk, favouritesOnDisk))
         {
             case ReadResult::ok:
                 userPresets = std::move(onDisk);
+                favourites = std::move(favouritesOnDisk);
                 return true;
 
             case ReadResult::missing:
                 // Never written, or removed by the user: start from empty
                 // rather than resurrecting presets from memory.
                 userPresets.clear();
+                favourites.clear();
                 return true;
 
             case ReadResult::newerVersion:
@@ -583,7 +813,7 @@ namespace CrushJoints
             userIndex = static_cast<int>(updated.size()) - 1;
         }
 
-        if (! writeUserPresets(updated))
+        if (! writeUserPresets(updated, favourites))
             return -1;
 
         userPresets = std::move(updated);
@@ -616,10 +846,14 @@ namespace CrushJoints
 
         updated.erase(found);
 
-        if (! writeUserPresets(updated))
+        auto updatedFavourites = favourites;
+        updatedFavourites.removeString(name, true);
+
+        if (! writeUserPresets(updated, updatedFavourites))
             return false;
 
         userPresets = std::move(updated);
+        favourites = std::move(updatedFavourites);
         return true;
     }
 
@@ -663,24 +897,67 @@ namespace CrushJoints
         auto updated = userPresets;
         updated[static_cast<size_t>(target)].name = trimmed;
 
-        if (! writeUserPresets(updated))
+        auto updatedFavourites = favourites;
+        const int favouriteIndex = updatedFavourites.indexOf(oldName, true);
+
+        if (favouriteIndex >= 0)
+            updatedFavourites.set(favouriteIndex, trimmed);
+
+        if (! writeUserPresets(updated, updatedFavourites))
             return false;
 
         userPresets = std::move(updated);
+        favourites = std::move(updatedFavourites);
         return true;
     }
 
-    Presets::ReadResult Presets::readUserPresetFile(std::vector<Preset>& result) const
+    Presets::ReadResult Presets::readUserPresetFile(std::vector<Preset>& result,
+                                                    juce::StringArray& favouriteNames) const
+    {
+        const auto readResult = readLibraryFile(userPresetFile, result, &favouriteNames, true);
+
+        if (readResult != ReadResult::ok)
+            return readResult;
+
+        // Drop favourites whose preset no longer exists, so a deleted name
+        // that is saved again later does not come back as a favourite.
+        juce::StringArray kept;
+
+        for (const auto& name : favouriteNames)
+        {
+            bool exists = false;
+
+            for (const auto& factory : factoryPresets)
+                exists = exists || factory.name.equalsIgnoreCase(name);
+
+            for (const auto& user : result)
+                exists = exists || user.name.equalsIgnoreCase(name);
+
+            if (exists)
+                kept.addIfNotAlreadyThere(name, true);
+        }
+
+        favouriteNames = std::move(kept);
+        return ReadResult::ok;
+    }
+
+    Presets::ReadResult Presets::readLibraryFile(const juce::File& file,
+                                                 std::vector<Preset>& result,
+                                                 juce::StringArray* favouriteNames,
+                                                 bool skipFactoryNames) const
     {
         result.clear();
 
-        if (! userPresetFile.existsAsFile())
+        if (favouriteNames != nullptr)
+            favouriteNames->clear();
+
+        if (! file.existsAsFile())
             return ReadResult::missing;
 
-        if (userPresetFile.getSize() > kMaxPresetFileBytes)
+        if (file.getSize() > kMaxPresetFileBytes)
             return ReadResult::unreadable;
 
-        const auto text = userPresetFile.loadFileAsString();
+        const auto text = file.loadFileAsString();
 
         // JUCE's XML parser expands external DTD entities by reading local
         // files. A preset file never needs a DTD, so reject one outright.
@@ -699,6 +976,16 @@ namespace CrushJoints
              element != nullptr;
              element = element->getNextElement())
         {
+            if (element->hasTagName("FAVOURITE"))
+            {
+                const auto name = element->getStringAttribute("name").trim().substring(0, 64);
+
+                if (favouriteNames != nullptr && name.isNotEmpty())
+                    favouriteNames->addIfNotAlreadyThere(name, true);
+
+                continue;
+            }
+
             if (! element->hasTagName("PRESET"))
                 continue;
 
@@ -712,6 +999,9 @@ namespace CrushJoints
 
             for (const auto& factory : factoryPresets)
             {
+                if (! skipFactoryNames)
+                    break;
+
                 if (factory.name.equalsIgnoreCase(preset.name))
                 {
                     factoryName = true;
@@ -790,7 +1080,15 @@ namespace CrushJoints
         return ReadResult::ok;
     }
 
-    bool Presets::writeUserPresets(const std::vector<Preset>& presetsToWrite) const
+    bool Presets::writeUserPresets(const std::vector<Preset>& presetsToWrite,
+                                   const juce::StringArray& favouriteNames) const
+    {
+        return writeLibraryFile(userPresetFile, presetsToWrite, favouriteNames);
+    }
+
+    bool Presets::writeLibraryFile(const juce::File& file,
+                                   const std::vector<Preset>& presetsToWrite,
+                                   const juce::StringArray& favouriteNames) const
     {
         juce::XmlElement root("CRUSHJOINTS_PRESETS");
         root.setAttribute("version", 1);
@@ -820,7 +1118,10 @@ namespace CrushJoints
                                       stageId(preset.chainOrder[static_cast<size_t>(i)]));
         }
 
-        const auto parent = userPresetFile.getParentDirectory();
+        for (const auto& name : favouriteNames)
+            root.createNewChildElement("FAVOURITE")->setAttribute("name", name);
+
+        const auto parent = file.getParentDirectory();
 
         if (! parent.exists() && ! parent.createDirectory().wasOk())
             return false;
@@ -833,7 +1134,7 @@ namespace CrushJoints
         if (size == 0)
             return false;
 
-        const auto temporary = userPresetFile.getSiblingFile(userPresetFile.getFileName() + ".tmp");
+        const auto temporary = file.getSiblingFile(file.getFileName() + ".tmp");
         temporary.deleteFile();
 
         {
@@ -864,9 +1165,9 @@ namespace CrushJoints
             return false;
         }
 
-        const bool replaced = userPresetFile.existsAsFile()
-                                  ? temporary.replaceFileIn(userPresetFile)
-                                  : temporary.moveFileTo(userPresetFile);
+        const bool replaced = file.existsAsFile()
+                                  ? temporary.replaceFileIn(file)
+                                  : temporary.moveFileTo(file);
 
         if (! replaced)
             temporary.deleteFile();

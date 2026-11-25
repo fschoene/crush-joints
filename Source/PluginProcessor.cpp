@@ -855,6 +855,41 @@ void CrushJointsAudioProcessor::reloadUserPresets()
     sendChangeMessage();
 }
 
+bool CrushJointsAudioProcessor::isFavouritePreset(int programIndex) const
+{
+    return presets.isFavourite(programIndex);
+}
+
+bool CrushJointsAudioProcessor::setFavouritePreset(int programIndex, bool shouldBeFavourite)
+{
+    const auto currentName = getCurrentUserPresetName();
+
+    // Writing re-reads the library, which can move user preset indices.
+    const bool changed = presets.setFavourite(programIndex, shouldBeFavourite);
+    reselectUserPreset(currentName);
+    sendChangeMessage();
+    return changed;
+}
+
+std::vector<int> CrushJointsAudioProcessor::getFavouritePresets() const
+{
+    return presets.getFavouriteIndices();
+}
+
+bool CrushJointsAudioProcessor::exportUserPresets(const juce::File& destination) const
+{
+    return presets.exportUserPresets(destination);
+}
+
+CrushJoints::Presets::ImportResult CrushJointsAudioProcessor::importUserPresets(const juce::File& source)
+{
+    const auto currentName = getCurrentUserPresetName();
+    const auto result = presets.importUserPresets(source);
+    reselectUserPreset(currentName);
+    sendChangeMessage();
+    return result;
+}
+
 void CrushJointsAudioProcessor::changeProgramName(int index, const juce::String& newName)
 {
     auto currentName = getCurrentUserPresetName();

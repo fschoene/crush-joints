@@ -123,6 +123,18 @@ public:
         instances), keeping the current user preset selected by name. */
     void reloadUserPresets();
 
+    /** Favourite presets, shared by all instances through the user library. */
+    bool isFavouritePreset(int programIndex) const;
+    bool setFavouritePreset(int programIndex, bool shouldBeFavourite);
+    std::vector<int> getFavouritePresets() const;
+
+    /** Writes the user presets to a separate library file. */
+    bool exportUserPresets(const juce::File& destination) const;
+
+    /** Adds the presets of a library file to the user presets, keeping the
+        current user preset selected by name. */
+    CrushJoints::Presets::ImportResult importUserPresets(const juce::File& source);
+
     /** Number of entries in the editor's combined factory + user list. */
     int getNumUiPrograms() const;
 

@@ -1032,6 +1032,156 @@ namespace
             file.deleteFile();
         }
     }
+
+    void testPresetFavourites()
+    {
+        const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                              .getNonexistentChildFile("CrushJointsFavourites", ".xml");
+
+        CrushJoints::Preset preset;
+
+        {
+            CrushJoints::Presets a(file);
+            CrushJoints::Presets b(file);
+            a.initPresets();
+            b.initPresets();
+
+            check(a.getFavouriteIndices().empty(), "no favourites in a new library");
+            check(! a.isFavourite(5), "factory preset is not a favourite by default");
+            check(a.setFavourite(5, true), "factory preset can be a favourite");
+            check(a.isFavourite(5), "favourite flag is set");
+            check(file.existsAsFile(), "favourites are written to the library");
+
+            preset.name = "Mine";
+            const int mine = b.saveUserPreset(preset);
+            check(mine == 32, "stale instance saves a user preset");
+            check(b.isFavourite(5), "saving in another instance keeps the favourite");
+            check(b.setFavourite(mine, true), "user preset can be a favourite");
+
+            a.reloadUserPresets();
+            const auto favourites = a.getFavouriteIndices();
+            check(favourites.size() == 2 && favourites[0] == 5 && favourites[1] == 32,
+                  "favourites are shared and keep the order they were added");
+
+            check(a.renameUserPreset(32, "Mine Renamed"), "favourite user preset can be renamed");
+            check(a.isFavourite(32), "rename keeps the favourite");
+
+            check(a.setFavourite(5, false), "favourite can be removed");
+            check(! a.isFavourite(5), "favourite flag is cleared");
+            check(a.setFavourite(5, false), "removing a missing favourite is not an error");
+
+            check(a.deleteUserPreset(32), "favourite user preset can be deleted");
+            preset.name = "Mine Renamed";
+            check(a.saveUserPreset(preset) == 32, "deleted name can be saved again");
+            check(! a.isFavourite(32), "a re-created preset is not a favourite");
+
+            check(! a.setFavourite(99, true), "missing preset cannot be a favourite");
+        }
+
+        // Favourites of presets that no longer exist are dropped on load.
+        {
+            file.replaceWithText(R"(<?xml version="1.0"?>
+<CRUSHJOINTS_PRESETS version="1"><PRESET name="Kept"/><FAVOURITE name="kept"/><FAVOURITE name="Gone"/><FAVOURITE name="Default"/></CRUSHJOINTS_PRESETS>)");
+
+            CrushJoints::Presets presets(file);
+            presets.initPresets();
+            const auto favourites = presets.getFavouriteIndices();
+            check(favourites.size() == 2 && favourites[0] == 32 && favourites[1] == 0,
+                  "stale favourites are ignored, names match case-insensitively");
+        }
+
+        file.deleteFile();
+    }
+
+    void testPresetImportExport()
+    {
+        const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
+        const auto libraryFile = temp.getNonexistentChildFile("CrushJointsLibrary", ".xml");
+        const auto exportFile = temp.getNonexistentChildFile("CrushJointsExport", ".xml");
+        const auto otherFile = temp.getNonexistentChildFile("CrushJointsOther", ".xml");
+
+        {
+            CrushJoints::Presets source(otherFile);
+            source.initPresets();
+
+            CrushJoints::Preset preset;
+            preset.name = "Shared";
+            preset.tube = 0.25f;
+            source.saveUserPreset(preset);
+            preset.name = "Clash";
+            preset.tube = 0.75f;
+            source.saveUserPreset(preset);
+            preset.name = "Only There";
+            source.saveUserPreset(preset);
+            source.setFavourite(32, true);
+
+            check(source.exportUserPresets(exportFile), "user presets can be exported");
+            check(! exportFile.loadFileAsString().contains("FAVOURITE"),
+                  "export leaves the favourites out");
+            check(! source.exportUserPresets(otherFile), "export never targets the library itself");
+
+            CrushJoints::Presets library(libraryFile);
+            library.initPresets();
+
+            preset.name = "Shared";
+            preset.tube = 0.25f;
+            library.saveUserPreset(preset);
+            preset.name = "Clash";
+            preset.tube = 0.1f;
+            library.saveUserPreset(preset);
+
+            auto result = library.importUserPresets(exportFile);
+            check(result.ok, "export file can be imported");
+            check(result.added == 2 && result.renamed == 1 && result.unchanged == 1,
+                  "import adds new presets, renames clashes and skips identical ones");
+            check(library.getNumUserPresets() == 4, "import grows the user bank");
+            check(library.findUserPreset("Clash (2)") >= 0, "clashing name gets a numbered suffix");
+            checkClose(library.getPreset(library.findUserPreset("Clash")).tube, 0.1f, 1.0e-6f,
+                       "import never overwrites an existing preset");
+            check(library.findUserPreset("Only There") >= 0, "new preset is imported by name");
+
+            result = library.importUserPresets(exportFile);
+            check(result.ok && result.added == 0 && result.unchanged == 3,
+                  "re-importing the same file adds nothing");
+
+            // Factory names are taken too.
+            otherFile.replaceWithText(R"(<?xml version="1.0"?>
+<CRUSHJOINTS_PRESETS version="1"><PRESET name="Default" tube="0.5"/></CRUSHJOINTS_PRESETS>)");
+            result = library.importUserPresets(otherFile);
+            check(result.ok && result.added == 1 && library.findUserPreset("Default (2)") >= 0,
+                  "a factory name is imported under a numbered name");
+
+            otherFile.replaceWithText("not a preset file");
+            check(! library.importUserPresets(otherFile).ok, "a foreign file is rejected");
+            check(! library.importUserPresets(libraryFile).ok, "the library cannot import itself");
+
+            CrushJoints::Presets reread(libraryFile);
+            reread.initPresets();
+            check(reread.getNumUserPresets() == library.getNumUserPresets(),
+                  "imported presets are written to disk");
+        }
+
+        libraryFile.deleteFile();
+        exportFile.deleteFile();
+        otherFile.deleteFile();
+    }
+
+    void testPresetSearch()
+    {
+        using CrushJoints::presetMatchesSearch;
+
+        check(presetMatchesSearch("Annihilate", "Legacy / Original", ""), "empty query matches");
+        check(presetMatchesSearch("Annihilate", "Legacy / Original", "  "), "blank query matches");
+        check(presetMatchesSearch("Annihilate", "Legacy / Original", "nihil"), "substring matches");
+        check(presetMatchesSearch("Annihilate", "Legacy / Original", "ANNI"), "match ignores case");
+        check(presetMatchesSearch("Annihilate", "Legacy / Original", "legacy anni"),
+              "words can match the bank name");
+        check(! presetMatchesSearch("Annihilate", "Legacy / Original", "anni user"),
+              "every word must match");
+        check(! presetMatchesSearch("Annihilate", "Legacy / Original", "crunch"), "non-match");
+        check(CrushJoints::getPresetCategoryName(CrushJoints::PresetCategory::user) == "User",
+              "bank names");
+    }
 }
 
 int main()
@@ -1048,6 +1198,9 @@ int main()
     testMaster();
     testPresets();
     testPresetLibrarySharing();
+    testPresetFavourites();
+    testPresetImportExport();
+    testPresetSearch();
 
     if (failures == 0)
     {

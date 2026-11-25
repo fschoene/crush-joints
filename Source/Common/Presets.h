@@ -14,6 +14,16 @@ namespace CrushJoints
         user
     };
 
+    /** Bank name shown in the preset menu and the search results. */
+    juce::String getPresetCategoryName(PresetCategory category);
+
+    /** Preset search: every whitespace-separated word of the query must
+        appear (case-insensitively) in the preset name or its bank name. An
+        empty query matches everything. */
+    bool presetMatchesSearch(const juce::String& presetName,
+                             const juce::String& bankName,
+                             const juce::String& query);
+
     struct Preset
     {
         juce::String name;
@@ -82,6 +92,36 @@ namespace CrushJoints
             (case-insensitive), or -1. */
         int findUserPreset(const juce::String& name) const;
 
+        /** Favourites are stored by name in the user library file, so they
+            are shared by every instance. Preset names are unique across the
+            bank (user presets cannot reuse a factory name). */
+        bool isFavourite(int index) const;
+
+        /** Adds or removes a favourite and writes the library. Returns false
+            if the preset does not exist or the library cannot be written. */
+        bool setFavourite(int index, bool shouldBeFavourite);
+
+        /** Combined program indices of the favourites, in the order they
+            were added. */
+        std::vector<int> getFavouriteIndices() const;
+
+        /** Writes the user presets (without favourites) to another file in
+            the library format. */
+        bool exportUserPresets(const juce::File& destination) const;
+
+        struct ImportResult
+        {
+            bool ok = false;
+            int added = 0;      // new presets, including renamed ones
+            int renamed = 0;    // added under "Name (2)" because the name was taken
+            int unchanged = 0;  // already present with identical settings
+        };
+
+        /** Adds the presets from a library file to the user presets. Names
+            that clash with a factory or user preset get a numbered suffix;
+            presets already present with the same settings are skipped. */
+        ImportResult importUserPresets(const juce::File& source);
+
         /** Sibling file an unreadable library is moved to before a write. */
         juce::File getUnreadableBackupFile() const;
 
@@ -100,7 +140,16 @@ namespace CrushJoints
             newerVersion
         };
 
-        ReadResult readUserPresetFile(std::vector<Preset>& result) const;
+        ReadResult readUserPresetFile(std::vector<Preset>& result,
+                                      juce::StringArray& favouriteNames) const;
+
+        ReadResult readLibraryFile(const juce::File& file,
+                                   std::vector<Preset>& result,
+                                   juce::StringArray* favouriteNames,
+                                   bool skipFactoryNames) const;
+
+        /** Preset at a combined index, or nullptr. Needs presetLock. */
+        const Preset* presetAt(int index) const;
 
         /** Called with presetLock and the file lock held, before every
             read-modify-write. Refreshes userPresets from disk so changes made
@@ -109,10 +158,16 @@ namespace CrushJoints
             could not be moved aside). */
         bool refreshBeforeWrite();
 
-        bool writeUserPresets(const std::vector<Preset>& presetsToWrite) const;
+        bool writeUserPresets(const std::vector<Preset>& presetsToWrite,
+                              const juce::StringArray& favouriteNames) const;
+
+        bool writeLibraryFile(const juce::File& file,
+                              const std::vector<Preset>& presetsToWrite,
+                              const juce::StringArray& favouriteNames) const;
 
         std::vector<Preset> factoryPresets;
         std::vector<Preset> userPresets;
+        juce::StringArray favourites;
         juce::File userPresetFile;
         mutable juce::CriticalSection presetLock;
 
