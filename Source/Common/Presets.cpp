@@ -348,8 +348,14 @@ namespace CrushJoints
         words.addTokens(query, " \t", "");
         words.removeEmptyStrings();
 
+        // A bank only matches by a whole word ("user", "legacy"), so a short
+        // query like "cru" finds Crunch presets, not the whole CrushClone bank.
+        juce::StringArray bankWords;
+        bankWords.addTokens(bankName, " /\t", "");
+        bankWords.removeEmptyStrings();
+
         for (const auto& word : words)
-            if (! presetName.containsIgnoreCase(word) && ! bankName.containsIgnoreCase(word))
+            if (! presetName.containsIgnoreCase(word) && ! bankWords.contains(word, true))
                 return false;
 
         return true;

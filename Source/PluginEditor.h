@@ -12,6 +12,7 @@
 #include "GUI/AnimatedToggleButton.h"
 #include "GUI/FooterBar.h"
 #include "GUI/PresetSelector.h"
+#include "GUI/PresetBrowser.h"
 
 using CrushJointsLookAndFeel = CrushJoints::CrushJointsLookAndFeel;
 using LockButton = CrushJoints::LockButton;
@@ -62,8 +63,10 @@ private:
     void addToContent(juce::Component& component) { contentComponent.addAndMakeVisible(component); }
     void showSavePresetDialog();
     void showDeletePresetDialog();
-    void showPresetMenu();
-    void showPresetSearch();
+    void showPresetBrowser();
+    void closePresetBrowser();
+    void refreshPresetBrowser();
+    std::vector<CrushJoints::PresetBrowserEntry> collectPresetEntries() const;
     void showExportPresetsDialog();
     void showImportPresetsDialog();
 
@@ -172,6 +175,10 @@ private:
 
     bool updatingPresetBox = false;
     std::unique_ptr<juce::FileChooser> presetFileChooser;
+
+    // Declared last so it is destroyed before the components it covers.
+    std::unique_ptr<CrushJoints::PresetBrowserPopup> presetBrowserPopup;
+    std::unique_ptr<CrushJoints::PresetBrowserPopup> retiredPresetBrowserPopup;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrushJointsAudioProcessorEditor)
 };

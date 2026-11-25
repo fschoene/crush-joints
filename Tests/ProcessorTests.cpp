@@ -3,7 +3,7 @@
 #include <juce_graphics/juce_graphics.h>
 
 #include "PluginProcessor.h"
-#include "GUI/PresetSearchPanel.h"
+#include "GUI/PresetBrowser.h"
 #include "GUI/CrushJointsLookAndFeel.h"
 #include "DSP/Distortion.h"
 #include "DSP/LadderFilter.h"
@@ -290,41 +290,93 @@ namespace
         if (std::getenv("CRUSHJOINTS_RENDER_UI") == nullptr)
             return;
 
+        // The editor with the preset browser open, to check its placement.
+        {
+            CrushJointsAudioProcessor processor;
+            std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
+            editor->setVisible(true);
+            editor->setSize(860, 440);
+
+            std::function<juce::ComboBox*(juce::Component&)> findCombo = [&findCombo](juce::Component& parent) -> juce::ComboBox*
+            {
+                for (auto* child : parent.getChildren())
+                {
+                    if (auto* combo = dynamic_cast<juce::ComboBox*>(child))
+                        return combo;
+
+                    if (auto* found = findCombo(*child))
+                        return found;
+                }
+
+                return nullptr;
+            };
+
+            if (auto* combo = findCombo(*editor))
+            {
+                combo->showPopup();
+                const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, 2.0f);
+                const juce::File file("/tmp/crush-editor-preset-browser.png");
+                file.deleteFile();
+
+                if (auto stream = file.createOutputStream())
+                {
+                    juce::PNGImageFormat png;
+                    png.writeImageToStream(image, *stream);
+                    std::cout << "Wrote " << file.getFullPathName() << "\n";
+                }
+            }
+        }
+
+        // The preset browser in both skins: one bank view, one search.
         for (const auto style : { CrushJoints::UiStyle::risograph, CrushJoints::UiStyle::duotone })
         {
-            CrushJoints::CrushJointsLookAndFeel lookAndFeel;
-            lookAndFeel.setStyle(style);
+            CrushJointsAudioProcessor processor;
 
-            CrushJoints::PresetSearchPanel panel({ { 0, "Default", "Default", false },
-                                                   { 12, "Annihilate", "Legacy / Original", true },
-                                                   { 13, "American Crunch", "Legacy / Original", false },
-                                                   { 1, "Crunchy Drums", "CrushClone", false },
-                                                   { 32, "My Crunch", "User", true } },
-                                                 13);
-            panel.setLookAndFeel(&lookAndFeel);
-            panel.setSearchText("cru");
-
-            juce::Image image(juce::Image::ARGB, panel.getWidth() * 2, panel.getHeight() * 2, true);
+            for (const auto& query : { juce::String(), juce::String("cru") })
             {
-                juce::Graphics g(image);
-                g.addTransform(juce::AffineTransform::scale(2.0f));
-                g.fillAll(lookAndFeel.findColour(juce::PopupMenu::backgroundColourId));
-                panel.paintEntireComponent(g, true);
+                CrushJoints::CrushJointsLookAndFeel lookAndFeel;
+                lookAndFeel.setStyle(style);
+
+                CrushJoints::PresetBrowser browser;
+                browser.setLookAndFeel(&lookAndFeel);
+
+                std::vector<CrushJoints::PresetBrowserEntry> entries;
+
+                for (int i = 0; i < processor.getNumUiPrograms(); ++i)
+                    entries.push_back({ i, processor.getProgramName(i), processor.getPresetCategory(i),
+                                        i == 12 || i == 3 });
+
+                browser.setEntries(entries, { 12, 3 }, 14);
+                browser.setSearchText(query);
+                browser.highlightResult(2);
+
+                const auto scale = 2.0f;
+                juce::Image image(juce::Image::ARGB,
+                                  juce::roundToInt(static_cast<float>(browser.getWidth() + 16) * scale),
+                                  juce::roundToInt(static_cast<float>(browser.getHeight() + 16) * scale),
+                                  true);
+                {
+                    juce::Graphics g(image);
+                    g.addTransform(juce::AffineTransform::scale(scale));
+                    g.fillAll(lookAndFeel.getTokens().paper2);
+                    g.setOrigin(8, 8);
+                    browser.paintEntireComponent(g, true);
+                }
+
+                const juce::File file("/tmp/crush-preset-browser-"
+                                      + juce::String(style == CrushJoints::UiStyle::duotone ? "duotone" : "risograph")
+                                      + (query.isEmpty() ? "" : "-search") + ".png");
+                file.deleteFile();
+
+                if (auto stream = file.createOutputStream())
+                {
+                    juce::PNGImageFormat png;
+                    png.writeImageToStream(image, *stream);
+                    std::cout << "Wrote " << file.getFullPathName() << "\n";
+                }
+
+                browser.setLookAndFeel(nullptr);
             }
-
-            const juce::File file("/tmp/crush-preset-search-"
-                                  + juce::String(style == CrushJoints::UiStyle::duotone ? "duotone" : "risograph")
-                                  + ".png");
-            file.deleteFile();
-
-            if (auto stream = file.createOutputStream())
-            {
-                juce::PNGImageFormat png;
-                png.writeImageToStream(image, *stream);
-                std::cout << "Wrote " << file.getFullPathName() << "\n";
-            }
-
-            panel.setLookAndFeel(nullptr);
         }
 
         auto renderState = [](const juce::String& tag, bool masterOff, int program = -1,
@@ -1551,33 +1603,59 @@ namespace
         tempFile.deleteFile();
     }
 
-    void testPresetSearchPanel()
+    void testPresetBrowser()
     {
-        std::vector<CrushJoints::PresetSearchEntry> entries {
-            { 0, "Default", "Default", false },
-            { 12, "Annihilate", "Legacy / Original", true },
-            { 13, "American Crunch", "Legacy / Original", false },
-            { 32, "My Crunch", "User", true },
+        using CrushJoints::PresetCategory;
+
+        std::vector<CrushJoints::PresetBrowserEntry> entries {
+            { 0, "Default", PresetCategory::defaultPreset, false },
+            { 1, "Crunchy Drums", PresetCategory::crushClone, false },
+            { 12, "Annihilate", PresetCategory::legacy, true },
+            { 13, "American Crunch", PresetCategory::legacy, false },
+            { 32, "My Crunch", PresetCategory::user, true },
         };
 
-        CrushJoints::PresetSearchPanel panel(entries, 13);
-        check(panel.getNumVisibleResults() == 4, "search panel lists every preset");
+        CrushJoints::PresetBrowser browser;
+        browser.setEntries(entries, { 32, 12 }, 13);
 
-        panel.setSearchText("crunch");
-        check(panel.getNumVisibleResults() == 2, "search filters by name");
+        check(browser.getNumBanks() == 5, "browser lists Favourites, Default and three banks");
+        check(browser.getShownBank() == 2, "browser opens the current preset's bank");
+        check(browser.getNumVisibleResults() == 2, "Legacy bank shows its presets");
 
-        panel.setSearchText("crunch user");
-        check(panel.getNumVisibleResults() == 1 && panel.getVisibleResultIndex(0) == 32,
-              "search filters by name and bank");
+        browser.showBank(0);
+        check(browser.getNumVisibleResults() == 2 && browser.getVisibleResultIndex(0) == 32
+                  && browser.getVisibleResultIndex(1) == 12,
+              "Favourites bank keeps the favourite order");
 
-        panel.setSearchText("zzz");
-        check(panel.getNumVisibleResults() == 0, "search can match nothing");
+        browser.showBank(4);
+        check(browser.getNumVisibleResults() == 1 && browser.getVisibleResultIndex(0) == 32,
+              "User bank shows user presets");
+
+        browser.setSearchText("crunch");
+        check(browser.getNumVisibleResults() == 3, "search spans every bank");
+
+        browser.setSearchText("crunch user");
+        check(browser.getNumVisibleResults() == 1 && browser.getVisibleResultIndex(0) == 32,
+              "search matches bank names");
+
+        browser.setSearchText("zzz");
+        check(browser.getNumVisibleResults() == 0, "search can match nothing");
+
+        browser.setSearchText("");
+        check(browser.getShownBank() == 4 && browser.getNumVisibleResults() == 1,
+              "clearing the search returns to the bank");
 
         int chosen = -1;
-        panel.onChoose = [&chosen](int index) { chosen = index; };
-        panel.setSearchText("anni");
-        check(panel.getVisibleResultIndex(0) == 12, "matching preset is listed");
-        check(chosen == -1, "filtering does not load a preset");
+        browser.onChoose = [&chosen](int index) { chosen = index; };
+        browser.setSearchText("anni");
+        check(browser.getVisibleResultIndex(0) == 12 && chosen == -1,
+              "searching does not load a preset");
+
+        entries[2].favourite = false;
+        browser.setEntries(entries, { 32 }, 13);
+        browser.setSearchText("");
+        browser.showBank(0);
+        check(browser.getNumVisibleResults() == 1, "refreshed entries update the Favourites bank");
     }
 }
 
@@ -1605,7 +1683,7 @@ int main()
     testCustomPresetFromProcessor();
     testSharedPresetLibrary();
     testFavouritesFromProcessor();
-    testPresetSearchPanel();
+    testPresetBrowser();
 
     if (failures == 0)
     {

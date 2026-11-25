@@ -1,5 +1,4 @@
 #include "PluginEditor.h"
-#include "GUI/PresetSearchPanel.h"
 
 namespace
 {
@@ -124,7 +123,7 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
         if (index >= 0)
             processorRef.selectProgram(index);
     };
-    presetBox.onShowPopup = [this] { showPresetMenu(); };
+    presetBox.onShowPopup = [this] { showPresetBrowser(); };
     presetBox.setTooltip("Choose a preset by bank, search presets or manage favourites");
     addToContent(presetBox);
 
@@ -927,6 +926,7 @@ void CrushJointsAudioProcessorEditor::changeListenerCallback(juce::ChangeBroadca
 
 void CrushJointsAudioProcessorEditor::timerCallback()
 {
+    retiredPresetBrowserPopup.reset();
     updateModuleVisuals();
     updateMeters();
     updateGainMatchLabel();
@@ -1299,6 +1299,7 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
                     CrushJoints::getPresetCategoryName(CrushJoints::PresetCategory::user));
 
     chainStrip.setOrder(processorRef.getChainOrder());
+    refreshPresetBrowser();
 
     const int currentProgram = processorRef.getCurrentUiProgram();
     presetBox.setSelectedId(juce::jlimit(1, juce::jmax(1, numPresets), currentProgram + 1),
@@ -1424,189 +1425,108 @@ void CrushJointsAudioProcessorEditor::showDeletePresetDialog()
 }
 
 //==============================================================================
-// Preset menu: Default, favourites and one submenu per bank, then search,
-// favourite toggling and import/export.
-namespace
+// Preset browser: the dropdown that replaces the combo box's flat popup.
+std::vector<CrushJoints::PresetBrowserEntry> CrushJointsAudioProcessorEditor::collectPresetEntries() const
 {
-    enum PresetMenuCommand
-    {
-        // Preset items use their program index + 1; commands sit far above.
-        presetCommandBase = 1000000,
-        presetCommandSearch,
-        presetCommandToggleFavourite,
-        presetCommandImport,
-        presetCommandExport
-    };
-}
-
-void CrushJointsAudioProcessorEditor::showPresetMenu()
-{
-    using CrushJoints::PresetCategory;
-
-    const int numPresets = processorRef.getNumUiPrograms();
-    const int currentProgram = processorRef.getCurrentUiProgram();
-
-    const auto addPresetItem = [this, currentProgram](juce::PopupMenu& menu, int index)
-    {
-        menu.addItem(index + 1, processorRef.getProgramName(index), true, index == currentProgram);
-    };
-
-    juce::PopupMenu menu;
-
-    for (int i = 0; i < numPresets; ++i)
-    {
-        if (processorRef.getPresetCategory(i) == PresetCategory::defaultPreset)
-        {
-            addPresetItem(menu, i);
-            break;
-        }
-    }
-
-    const auto favourites = processorRef.getFavouritePresets();
-
-    if (favourites.empty())
-    {
-        menu.addItem(juce::PopupMenu::Item("Favourites - none yet").setEnabled(false));
-    }
-    else
-    {
-        juce::PopupMenu favouritesMenu;
-        bool containsCurrent = false;
-
-        for (const int index : favourites)
-        {
-            addPresetItem(favouritesMenu, index);
-            containsCurrent = containsCurrent || index == currentProgram;
-        }
-
-        menu.addSubMenu("Favourites", favouritesMenu, true, nullptr, containsCurrent);
-    }
-
-    menu.addSeparator();
-
-    for (const auto category : { PresetCategory::legacy,
-                                 PresetCategory::crushClone,
-                                 PresetCategory::user })
-    {
-        juce::PopupMenu bankMenu;
-        bool containsCurrent = false;
-
-        for (int i = 0; i < numPresets; ++i)
-        {
-            if (processorRef.getPresetCategory(i) != category)
-                continue;
-
-            addPresetItem(bankMenu, i);
-            containsCurrent = containsCurrent || i == currentProgram;
-        }
-
-        const auto bankName = CrushJoints::getPresetCategoryName(category);
-
-        if (bankMenu.getNumItems() == 0)
-            menu.addItem(juce::PopupMenu::Item(bankName + " - none saved yet").setEnabled(false));
-        else
-            menu.addSubMenu(bankName, bankMenu, true, nullptr, containsCurrent);
-    }
-
-    menu.addSeparator();
-    menu.addItem(presetCommandSearch, "Search presets...");
-
-    const auto currentName = processorRef.getProgramName(currentProgram);
-    const bool currentIsFavourite = processorRef.isFavouritePreset(currentProgram);
-    menu.addItem(presetCommandToggleFavourite,
-                 currentIsFavourite ? "Remove \"" + currentName + "\" from favourites"
-                                    : "Add \"" + currentName + "\" to favourites");
-
-    menu.addSeparator();
-    menu.addItem(presetCommandImport, "Import presets...");
-    menu.addItem(presetCommandExport, "Export user presets...",
-                 processorRef.getNumUiPrograms() > processorRef.getNumFactoryPresets());
-
-    juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
-
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&presetBox)
-                                                 .withMinimumWidth(presetBox.getWidth()),
-                       [safeThis, currentProgram, currentIsFavourite](int result)
-                       {
-                           if (safeThis == nullptr)
-                               return;
-
-                           auto& editor = *safeThis;
-
-                           // A mouse click opened the menu through the combo
-                           // box, which waits for hidePopup() before it opens
-                           // another one.
-                           editor.presetBox.hidePopup();
-
-                           if (result == 0)
-                               return;
-
-                           switch (result)
-                           {
-                               case presetCommandSearch:
-                                   editor.showPresetSearch();
-                                   return;
-
-                               case presetCommandToggleFavourite:
-                                   if (! editor.processorRef.setFavouritePreset(currentProgram,
-                                                                                ! currentIsFavourite))
-                                       juce::AlertWindow::showMessageBoxAsync(
-                                           juce::MessageBoxIconType::WarningIcon,
-                                           "Favourites",
-                                           "Could not save the favourite. Check that the preset "
-                                           "folder is writable.");
-                                   return;
-
-                               case presetCommandImport:
-                                   editor.showImportPresetsDialog();
-                                   return;
-
-                               case presetCommandExport:
-                                   editor.showExportPresetsDialog();
-                                   return;
-
-                               default:
-                                   break;
-                           }
-
-                           if (result > 0 && result < presetCommandBase)
-                               editor.processorRef.selectProgram(result - 1);
-                       });
-}
-
-void CrushJointsAudioProcessorEditor::showPresetSearch()
-{
-    std::vector<CrushJoints::PresetSearchEntry> entries;
+    std::vector<CrushJoints::PresetBrowserEntry> entries;
     const int numPresets = processorRef.getNumUiPrograms();
     entries.reserve(static_cast<size_t>(numPresets));
 
     for (int i = 0; i < numPresets; ++i)
     {
-        CrushJoints::PresetSearchEntry entry;
+        CrushJoints::PresetBrowserEntry entry;
         entry.index = i;
         entry.name = processorRef.getProgramName(i);
-        entry.bank = CrushJoints::getPresetCategoryName(processorRef.getPresetCategory(i));
+        entry.category = processorRef.getPresetCategory(i);
         entry.favourite = processorRef.isFavouritePreset(i);
         entries.push_back(std::move(entry));
     }
 
-    auto panel = std::make_unique<CrushJoints::PresetSearchPanel>(std::move(entries),
-                                                                  processorRef.getCurrentUiProgram());
+    return entries;
+}
 
-    juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
+void CrushJointsAudioProcessorEditor::refreshPresetBrowser()
+{
+    if (presetBrowserPopup == nullptr)
+        return;
 
-    panel->onChoose = [safeThis](int index)
+    auto& browser = presetBrowserPopup->getBrowser();
+    browser.setEntries(collectPresetEntries(),
+                       processorRef.getFavouritePresets(),
+                       processorRef.getCurrentUiProgram());
+    browser.setExportEnabled(processorRef.getNumUiPrograms() > processorRef.getNumFactoryPresets());
+}
+
+void CrushJointsAudioProcessorEditor::showPresetBrowser()
+{
+    if (presetBrowserPopup != nullptr)
     {
-        if (safeThis != nullptr)
-            safeThis->processorRef.selectProgram(index);
+        closePresetBrowser();
+        return;
+    }
+
+    presetBrowserPopup = std::make_unique<CrushJoints::PresetBrowserPopup>();
+    auto& popup = *presetBrowserPopup;
+    auto& browser = popup.getBrowser();
+
+    popup.onDismiss = [this] { closePresetBrowser(); };
+    browser.onClose = [this] { closePresetBrowser(); };
+
+    browser.onChoose = [this](int index)
+    {
+        processorRef.selectProgram(index);
+        closePresetBrowser();
     };
 
-    panel->onSetFavourite = [safeThis](int index, bool favourite)
+    browser.onSetFavourite = [this](int index, bool favourite)
     {
-        return safeThis != nullptr && safeThis->processorRef.setFavouritePreset(index, favourite);
+        if (processorRef.setFavouritePreset(index, favourite))
+            return true;
+
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                                               "Favourites",
+                                               "Could not save the favourite. Check that the "
+                                               "preset folder is writable.");
+        return false;
     };
 
-    juce::CallOutBox::launchAsynchronously(std::move(panel), presetBox.getBounds(), &contentComponent);
+    browser.onImport = [this]
+    {
+        closePresetBrowser();
+        showImportPresetsDialog();
+    };
+
+    browser.onExport = [this]
+    {
+        closePresetBrowser();
+        showExportPresetsDialog();
+    };
+
+    refreshPresetBrowser();
+
+    contentComponent.addAndMakeVisible(popup);
+    popup.setBounds(contentComponent.getLocalBounds());
+    popup.positionBelow(presetBox.getBounds());
+    popup.toFront(false);
+    browser.focusSearchField();
+}
+
+void CrushJointsAudioProcessorEditor::closePresetBrowser()
+{
+    if (presetBrowserPopup == nullptr)
+        return;
+
+    // The browser may be closing from inside one of its own callbacks, so
+    // take it off screen now and delete it from the next timer tick.
+    presetBrowserPopup->setVisible(false);
+    contentComponent.removeChildComponent(presetBrowserPopup.get());
+    retiredPresetBrowserPopup = std::move(presetBrowserPopup);
+
+    // The combo box waits for hidePopup() before a click opens it again.
+    presetBox.hidePopup();
+
+    if (presetBox.isShowing())
+        presetBox.grabKeyboardFocus();
 }
 
 void CrushJointsAudioProcessorEditor::showExportPresetsDialog()

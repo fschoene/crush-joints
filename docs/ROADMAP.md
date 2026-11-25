@@ -174,8 +174,8 @@ Starts after the v1 release work. Initial scope:
       with Master fixed last (see below).
 - [x] Overhauled styling: two switchable skins (risograph + duotone), a Style
       button, token-driven colours/geometry and module activity strips.
-- [x] Preset browser: a cascading preset menu grouped by bank, search/filter,
-      shared favourites and user preset import/export (promoted from the
+- [x] Preset browser: a skinned dropdown with banks that cascade, built-in
+      search, star favourites and user preset import/export (promoted from the
       backlog; see below).
 
 ### Gain staging
@@ -238,22 +238,26 @@ the layout.
 
 Promoted from the Workflow backlog (search/filter, favourites, import/export):
 
-- **Cascading menu.** Clicking the PATCH box opens Default, a Favourites
-  submenu and one submenu per bank (Legacy / Original, CrushClone, User), each
-  ticked when it holds the current preset. The box itself keeps the flat list,
-  so the arrow keys still step through every preset.
-- **Search.** "Search presets..." opens a call-out panel: typing filters by
-  preset and bank name (every word must match, case-insensitive), Up/Down and
-  Return pick a result, and a "Favourites only" switch narrows the list.
-- **Favourites.** Any factory or user preset can be a favourite, from the menu
-  ("Add ... to favourites") or the star in the search panel (Ctrl/Cmd+D).
-  Favourites are stored by name as `FAVOURITE` elements in the user library
-  (`Presets.xml`), so all instances share them under the same cross-process
-  lock as the presets; renaming a user preset keeps its favourite and deleting
-  it removes it. Older builds ignore the elements, but a save from an older
-  build drops them.
-- **Import/export.** "Export user presets..." writes the User bank (without
-  favourites) as a library file; "Import presets..." adds the presets of such a
+- **One skinned dropdown.** Clicking the PATCH box opens the preset browser
+  instead of a system menu: a search field on top, the banks (Favourites,
+  Default, Legacy / Original, CrushClone, User) on the left and the presets of
+  the hovered bank on the right, so the banks cascade like submenus. It uses
+  the active skin's paper, ink, accent, border and shadow. The box itself keeps
+  the flat list, so the arrow keys on a closed box still step through every
+  preset.
+- **Search.** Typing searches every bank at once. Every word must match the
+  preset name, or be a whole word of the bank name ("crunch user"). Up/Down
+  and Return pick a result; Left/Right change the bank while the field is
+  empty; Escape or a click outside closes it.
+- **Favourites.** Every preset row ends in a star that toggles the favourite
+  (also Ctrl/Cmd+D); the Favourites bank lists them in the order they were
+  added. Favourites are stored by name as `FAVOURITE` elements in the user
+  library (`Presets.xml`), so all instances share them under the same
+  cross-process lock as the presets; renaming a user preset keeps its
+  favourite and deleting it removes it. Older builds ignore the elements, but
+  a save from an older build drops them.
+- **Import/export.** The browser's Export... button writes the User bank (without
+  favourites) as a library file; Import... adds the presets of such a
   file to the User bank. Clashing names get a numbered suffix ("Name (2)"),
   presets already present with identical settings are skipped, and nothing is
   overwritten. `.fxp`/`.fxb` import stays in the Legacy compatibility backlog.

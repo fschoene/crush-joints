@@ -77,6 +77,25 @@ namespace CrushJoints
 
         void drawLabel(juce::Graphics& g, juce::Label& label) override;
 
+        // Right-click menus (knobs, Randomize) use the skin as well.
+        void drawPopupMenuBackgroundWithOptions(juce::Graphics& g,
+                                                int width, int height,
+                                                const juce::PopupMenu::Options&) override;
+
+        void drawPopupMenuItemWithOptions(juce::Graphics& g,
+                                          const juce::Rectangle<int>& area,
+                                          bool isHighlighted,
+                                          const juce::PopupMenu::Item& item,
+                                          const juce::PopupMenu::Options&) override;
+
+        void drawPopupMenuSectionHeaderWithOptions(juce::Graphics& g,
+                                                   const juce::Rectangle<int>& area,
+                                                   const juce::String& sectionName,
+                                                   const juce::PopupMenu::Options&) override;
+
+        juce::Font getPopupMenuFont() override;
+        int getPopupMenuBorderSizeWithOptions(const juce::PopupMenu::Options&) override;
+
     private:
         void applyColours();
         void drawFocusRing(juce::Graphics& g, juce::Rectangle<float> bounds) const;

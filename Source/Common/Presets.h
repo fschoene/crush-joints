@@ -18,8 +18,8 @@ namespace CrushJoints
     juce::String getPresetCategoryName(PresetCategory category);
 
     /** Preset search: every whitespace-separated word of the query must
-        appear (case-insensitively) in the preset name or its bank name. An
-        empty query matches everything. */
+        appear (case-insensitively) in the preset name or be a whole word of
+        its bank name. An empty query matches everything. */
     bool presetMatchesSearch(const juce::String& presetName,
                              const juce::String& bankName,
                              const juce::String& query);

@@ -71,7 +71,7 @@ target_sources(CrushJoints
         Source/GUI/ChainStrip.cpp
         Source/GUI/LevelMeter.cpp
         Source/GUI/ModuleFoot.cpp
-        Source/GUI/PresetSearchPanel.cpp
+        Source/GUI/PresetBrowser.cpp
         Source/DSP/Oversampler.cpp
         Source/DSP/Distortion.cpp
         Source/DSP/LadderFilter.cpp
@@ -155,7 +155,7 @@ if(CRUSHJOINTS_BUILD_TESTS)
             Source/GUI/ChainStrip.cpp
             Source/GUI/LevelMeter.cpp
             Source/GUI/ModuleFoot.cpp
-        Source/GUI/PresetSearchPanel.cpp
+        Source/GUI/PresetBrowser.cpp
             Source/DSP/Distortion.cpp
             Source/DSP/LadderFilter.cpp
             Source/DSP/Compressor.cpp

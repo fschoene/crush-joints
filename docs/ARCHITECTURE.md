@@ -46,7 +46,7 @@ crush-joints/
     │   ├── KnobSlider.h                   # rotary slider with right-click menu
     │   ├── LevelMeter.h/.cpp              # input/output peak meters
     │   ├── PresetSelector.h               # preset combo with the cascading menu
-    │   ├── PresetSearchPanel.h/.cpp       # preset search call-out
+    │   ├── PresetBrowser.h/.cpp           # preset dropdown: banks, search, favourites
     │   └── LockButton.h/.cpp              # padlock button for randomize locks
     ├── DSP/
     │   ├── Distortion.h/.cpp       # Tube + Mech waveshapers
@@ -299,10 +299,13 @@ Native JUCE components with an 860×440 design resolution, scaled as one
 
 - Header: wordmark, A/B label and slots, copy, Patch label, preset combo,
   Save/Delete, Style and Randomize. The preset combo (`PresetSelector`) keeps a
-  flat item list for its label and arrow keys, but its popup is the editor's
-  cascading menu: Default, Favourites, one submenu per bank, then Search,
-  favourite toggle and Import/Export. Search opens `PresetSearchPanel` in a
-  `CallOutBox` inside the scaled content component.
+  flat item list for its label and arrow keys, but opening it shows
+  `PresetBrowser` in a `PresetBrowserPopup`: a transparent layer over the
+  scaled content component that closes on a click outside. The browser only
+  displays the entries the editor gives it and reports choices, favourite
+  toggles and Import/Export through callbacks; the editor refreshes it on
+  every processor change. Other popup menus (knob and Randomize right-click)
+  are drawn by `CrushJointsLookAndFeel` in the active skin.
 - Chain strip with draggable Mech/Filter/Tube/Compressor chips, a fixed Master
   chip and a “drag to reorder” hint.
 - Six columns: Gain, Distortion, Filter, Compressor, Master and Levels. Every

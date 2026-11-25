@@ -1179,6 +1179,12 @@ namespace
         check(! presetMatchesSearch("Annihilate", "Legacy / Original", "anni user"),
               "every word must match");
         check(! presetMatchesSearch("Annihilate", "Legacy / Original", "crunch"), "non-match");
+        check(! presetMatchesSearch("Telephone", "CrushClone", "cru"),
+              "part of a bank name does not match the whole bank");
+        check(presetMatchesSearch("Telephone", "CrushClone", "crushclone"),
+              "the full bank name matches");
+        check(presetMatchesSearch("Annihilate", "Legacy / Original", "original"),
+              "each word of a bank name matches");
         check(CrushJoints::getPresetCategoryName(CrushJoints::PresetCategory::user) == "User",
               "bank names");
     }

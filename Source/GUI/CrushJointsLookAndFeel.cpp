@@ -78,6 +78,8 @@ namespace CrushJoints
         setColour(juce::TextEditor::highlightColourId, tokens.accent.withAlpha(0.3f));
         setColour(juce::TextEditor::highlightedTextColourId, tokens.ink);
 
+        setColour(juce::ScrollBar::thumbColourId, tokens.ink.withAlpha(0.45f));
+        setColour(juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
         setColour(juce::ListBox::backgroundColourId, tokens.paper);
         setColour(juce::ListBox::outlineColourId, tokens.ink);
         setColour(juce::ListBox::textColourId, tokens.ink);
@@ -469,5 +471,92 @@ namespace CrushJoints
         }
 
         LookAndFeel_V4::drawLabel(g, label);
+    }
+
+    void CrushJointsLookAndFeel::drawPopupMenuBackgroundWithOptions(juce::Graphics& g,
+                                                                    int width, int height,
+                                                                    const juce::PopupMenu::Options&)
+    {
+        const auto bounds = juce::Rectangle<int>(0, 0, width, height).toFloat();
+        g.fillAll(tokens.paper);
+        g.setColour(tokens.ink);
+        g.drawRect(bounds, juce::jmax(1.0f, tokens.borderWidth * 0.67f));
+    }
+
+    void CrushJointsLookAndFeel::drawPopupMenuItemWithOptions(juce::Graphics& g,
+                                                              const juce::Rectangle<int>& area,
+                                                              bool isHighlighted,
+                                                              const juce::PopupMenu::Item& item,
+                                                              const juce::PopupMenu::Options&)
+    {
+        if (item.isSeparator)
+        {
+            g.setColour(tokens.ink.withAlpha(0.35f));
+            g.fillRect(area.reduced(8, 0).withSizeKeepingCentre(area.getWidth() - 16, 1));
+            return;
+        }
+
+        auto r = area.reduced(3, 1);
+        const bool active = isHighlighted && item.isEnabled;
+
+        if (active)
+        {
+            g.setColour(tokens.ink);
+            g.fillRoundedRectangle(r.toFloat(), tokens.cornerRadius);
+        }
+
+        const auto text = ! item.isEnabled ? tokens.dimInk : (active ? tokens.paper : tokens.ink);
+        g.setColour(text);
+
+        auto tickArea = r.removeFromLeft(r.getHeight()).toFloat().reduced(6.0f);
+
+        if (item.isTicked)
+        {
+            g.setColour(active ? tokens.paper : tokens.accent);
+            g.fillEllipse(tickArea.withSizeKeepingCentre(7.0f, 7.0f));
+            g.setColour(text);
+        }
+
+        if (item.subMenu != nullptr)
+        {
+            const auto arrow = r.removeFromRight(14).toFloat();
+            juce::Path chevron;
+            const auto c = arrow.getCentre();
+            chevron.startNewSubPath(c.x - 2.0f, c.y - 4.0f);
+            chevron.lineTo(c.x + 2.0f, c.y);
+            chevron.lineTo(c.x - 2.0f, c.y + 4.0f);
+            g.strokePath(chevron, juce::PathStrokeType(1.5f));
+        }
+
+        g.setFont(getPopupMenuFont());
+
+        if (item.shortcutKeyDescription.isNotEmpty())
+        {
+            g.drawText(item.shortcutKeyDescription, r.removeFromRight(80),
+                       juce::Justification::centredRight, true);
+        }
+
+        g.drawFittedText(item.text, r.reduced(2, 0), juce::Justification::centredLeft, 1);
+    }
+
+    void CrushJointsLookAndFeel::drawPopupMenuSectionHeaderWithOptions(juce::Graphics& g,
+                                                                       const juce::Rectangle<int>& area,
+                                                                       const juce::String& sectionName,
+                                                                       const juce::PopupMenu::Options&)
+    {
+        g.setColour(tokens.accent);
+        g.setFont(uiLabelFont(10.0f));
+        g.drawFittedText(sectionName.toUpperCase(), area.reduced(10, 0),
+                         juce::Justification::bottomLeft, 1);
+    }
+
+    juce::Font CrushJointsLookAndFeel::getPopupMenuFont()
+    {
+        return juce::Font(juce::FontOptions(13.0f));
+    }
+
+    int CrushJointsLookAndFeel::getPopupMenuBorderSizeWithOptions(const juce::PopupMenu::Options&)
+    {
+        return juce::roundToInt(juce::jmax(2.0f, tokens.borderWidth));
     }
 }
