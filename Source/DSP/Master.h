@@ -32,6 +32,14 @@ namespace CrushJoints
         void setMix(float mix);
         void setMasterOn(bool on);
 
+        /** Mix values at or above this are treated as fully wet. */
+        static constexpr float kFullyWetMix = 0.999f;
+
+        /** True when the next processBlock needs the dry signal: the mix
+            target is below fully wet, or the mix is still ramping towards it.
+            Call after setMix(). */
+        bool needsDryBuffer() const noexcept;
+
     private:
         void snapToTargets();
 

@@ -389,7 +389,10 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     master.setMix(mix);
     master.setMasterOn(true);
 
-    const bool needsDrySignal = mix < 0.999f;
+    // Master needs the dry signal while the mix target is below fully wet
+    // and while a ramp towards fully wet is still running; dropping it early
+    // would skip the 10 ms mix ramp and click.
+    const bool needsDrySignal = master.needsDryBuffer();
 
     if (needsDrySignal)
     {

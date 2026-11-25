@@ -716,6 +716,102 @@ namespace
 
     // The original runs Mech -> Filter -> Tube -> Compressor (docs/MEASUREMENTS.md
     // section 7). The processor must match that chain built by hand.
+    void testMixRampContinuity()
+    {
+        // Mix jumps into and out of fully wet must ramp, not step (BUGS.md M6).
+        constexpr double sampleRate = 44100.0;
+        constexpr int blockSize = 512;
+        constexpr float dryLevel = 0.25f;
+
+        CrushJointsAudioProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+
+        setValue(processor, "tube_on", 1.0f);
+        setValue(processor, "tube", 1.0f);
+        setValue(processor, "mech", 0.0f);
+        setValue(processor, "lpf_on", 0.0f);
+        setValue(processor, "comp_on", 0.0f);
+        setValue(processor, "gain_match", 0.0f);
+        setValue(processor, "input_trim", 0.0f);
+        setValue(processor, "volume", 0.0f);
+        setValue(processor, "master_on", 1.0f);
+        setValue(processor, "mix", 0.3f);
+
+        juce::MidiBuffer midi;
+        float previous = 0.0f;
+        float maxStep = 0.0f;
+        bool havePrevious = false;
+
+        auto runBlocks = [&](int count)
+        {
+            for (int b = 0; b < count; ++b)
+            {
+                juce::AudioBuffer<float> block(2, blockSize);
+
+                for (int ch = 0; ch < 2; ++ch)
+                    juce::FloatVectorOperations::fill(block.getWritePointer(ch), dryLevel, blockSize);
+
+                processor.processBlock(block, midi);
+
+                for (int i = 0; i < blockSize; ++i)
+                {
+                    const float sample = block.getSample(0, i);
+
+                    if (havePrevious)
+                        maxStep = juce::jmax(maxStep, std::abs(sample - previous));
+
+                    previous = sample;
+                    havePrevious = true;
+                }
+            }
+        };
+
+        runBlocks(4);
+        const float partlyWet = previous;
+
+        // Settle fully wet to learn the wet level, on a separate instance so
+        // the instance under test keeps its ramp history.
+        float wetLevel = 0.0f;
+        {
+            CrushJointsAudioProcessor reference;
+            reference.prepareToPlay(sampleRate, blockSize);
+            setValue(reference, "tube_on", 1.0f);
+            setValue(reference, "tube", 1.0f);
+            setValue(reference, "lpf_on", 0.0f);
+            setValue(reference, "comp_on", 0.0f);
+            setValue(reference, "mix", 1.0f);
+
+            juce::AudioBuffer<float> block(2, blockSize);
+            for (int ch = 0; ch < 2; ++ch)
+                juce::FloatVectorOperations::fill(block.getWritePointer(ch), dryLevel, blockSize);
+
+            reference.processBlock(block, midi);
+            wetLevel = block.getSample(0, blockSize - 1);
+        }
+
+        check(std::abs(wetLevel - dryLevel) > 0.1f, "mix ramp test needs wet != dry");
+
+        maxStep = 0.0f;
+        setValue(processor, "mix", 1.0f);
+        runBlocks(4);
+
+        // 10 ms linear ramp at 44.1 kHz: about 441 steps for the 0.7 change.
+        const float rampStep = std::abs(wetLevel - dryLevel) * 0.7f / 400.0f;
+        check(maxStep <= rampStep * 1.5f,
+              "mix 0.3 -> 1.0 ramps instead of stepping (max step "
+                  + juce::String(maxStep) + ", jump " + juce::String(std::abs(wetLevel - partlyWet)) + ")");
+        checkClose(previous, wetLevel, 1.0e-4f, "mix 1.0 settles fully wet");
+
+        // Back below fully wet: the ramp must start from fully wet, not from a
+        // stale smoother value.
+        maxStep = 0.0f;
+        setValue(processor, "mix", 0.5f);
+        runBlocks(4);
+        check(maxStep <= rampStep * 1.5f,
+              "mix 1.0 -> 0.5 ramps from fully wet (max step " + juce::String(maxStep) + ")");
+        checkClose(previous, 0.5f * wetLevel + 0.5f * dryLevel, 1.0e-3f, "mix 0.5 settles half wet");
+    }
+
     void testSignalChainOrder()
     {
         constexpr double sampleRate = 44100.0;
@@ -1361,6 +1457,7 @@ int main()
     testMeters();
     testMidiLearn();
     testGainStaging();
+    testMixRampContinuity();
     testSignalChainOrder();
     testCustomChainOrder();
     testLegacyPresets();

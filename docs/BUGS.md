@@ -41,6 +41,10 @@ Severity classes:
   replace) (`f3c1b2f`).
 - **M5** — `nan`/`inf` rejected with finite fallback; file-size cap; DTD/DOCTYPE files
   rejected; unknown format versions refused (`f3c1b2f`).
+- **M6** — the Mix ramp into and out of fully wet: the processor keeps the dry
+  signal while Master's mix smoother is still ramping (`Master::needsDryBuffer`), and
+  the smoother advances in fully wet blocks so it never resumes from a stale value.
+  Covered by `testMixRampContinuity`.
 - **m1** — MIDI learn/mapped CCs are handled before the Master-off bypass, so a mapped
   CC can turn the plugin back on (`670ded7`).
 - **m2** — MIDI Learn is cancelled when the editor closes, the learned CC is reported,
@@ -76,16 +80,6 @@ was verified against the code and, where JUCE behaviour matters, the JUCE 9.0.4 
 Not yet built or reproduced in a test.
 
 ### Major
-
-#### M6. Mix ramp breaks at 100 % wet (clicks)
-
-`PluginProcessor.cpp` (`needsDrySignal = mix < 0.999f`) and `Master.cpp` (no-dry branch).
-When the Mix target reaches ≥ 0.999 the processor skips the dry copy and Master's
-`smoothedMix` is never advanced. A jump from e.g. 30 % to 100 % (preset, A/B, Randomize,
-automation step, fast drag) switches instantly instead of ramping over 10 ms, and the
-smoother keeps its stale value, so the next move below 100 % starts from it and clicks
-again. Fix: keep the dry path while `mix < 0.999 || master.isMixSmoothing()` (or always
-capture dry); Gain Match's mixed-RMS estimate should use the same smoothed mix.
 
 #### M7. User preset library can lose data
 
@@ -254,9 +248,7 @@ Remaining gaps, after the additions in `f3c1b2f` and `670ded7`:
    is still never executed by any test.
 3. **Preset/program activity while audio is being processed.** No test runs program
    changes, preset saves or A/B switches against a running `processBlock`.
-4. **Mix sweep continuity (M6).** No test moves Mix 0.3 → 1.0 → 0.5 and checks the output
-   ramps without a step.
-5. **Two preset-library instances (M7).** No test saves from two `Presets` objects on the
+4. **Two preset-library instances (M7).** No test saves from two `Presets` objects on the
    same file, or saves over a file that was refused on load.
 
 ---

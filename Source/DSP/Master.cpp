@@ -124,6 +124,10 @@ namespace CrushJoints
         }
         else
         {
+            // Fully wet with no ramp in progress (see needsDryBuffer). Keep
+            // the mix smoother in step so it never resumes from a stale value.
+            smoothedMix.skip(numSamples);
+
             for (int i = 0; i < numSamples; ++i)
             {
                 const float gainNow = smoothingVolume
@@ -167,6 +171,16 @@ namespace CrushJoints
     void Master::setMix(float newMix)
     {
         mix = juce::jlimit(0.0f, 1.0f, newMix);
+    }
+
+    bool Master::needsDryBuffer() const noexcept
+    {
+        if (mix < kFullyWetMix)
+            return true;
+
+        // The next block snaps to the target, so only a running ramp from a
+        // wetter-than-dry state still needs the dry signal.
+        return ! needsSnap && wasOn && smoothedMix.getCurrentValue() < kFullyWetMix;
     }
 
     void Master::setMasterOn(bool on)
