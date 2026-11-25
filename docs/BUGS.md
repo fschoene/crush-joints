@@ -45,6 +45,12 @@ Severity classes:
   signal while Master's mix smoother is still ramping (`Master::needsDryBuffer`), and
   the smoother advances in fully wet blocks so it never resumes from a stale value.
   Covered by `testMixRampContinuity`.
+- **M7** — preset library data loss: every save, delete and rename re-reads the file
+  under a `juce::InterProcessLock` and resolves the target by name, so instances no
+  longer erase each other's presets; a library written by a newer version is never
+  overwritten; an unreadable library is moved to `Presets.unreadable.xml` before the
+  write. Opening the editor re-reads the library, and the current user preset follows
+  its name. Covered by `testPresetLibrarySharing` and `testSharedPresetLibrary`.
 - **m1** — MIDI learn/mapped CCs are handled before the Master-off bypass, so a mapped
   CC can turn the plugin back on (`670ded7`).
 - **m2** — MIDI Learn is cancelled when the editor closes, the learned CC is reported,
@@ -81,18 +87,7 @@ Not yet built or reproduced in a test.
 
 ### Major
 
-#### M7. User preset library can lose data
-
-`Presets.cpp` (`saveUserPreset`, `deleteUserPreset`, `renameUserPreset`, `loadUserPresets`).
-
-- Every plugin instance loads its own copy of the library at construction and writes its
-  in-memory list on save. Instance B saving after instance A erases A's preset. Two
-  processes writing at once also share the same `.tmp` sibling.
-- A file refused on load (newer version, > 2 MB, DOCTYPE, parse error) leaves the list
-  empty; the next save overwrites the whole file. M5/m8 protect reading, not writing.
-
-Fix: re-read the file under a `juce::InterProcessLock` before every read-modify-write;
-refuse to write (or keep a `.bak`) when the file exists but did not load.
+None open.
 
 ### Minor
 
@@ -248,8 +243,6 @@ Remaining gaps, after the additions in `f3c1b2f` and `670ded7`:
    is still never executed by any test.
 3. **Preset/program activity while audio is being processed.** No test runs program
    changes, preset saves or A/B switches against a running `processBlock`.
-4. **Two preset-library instances (M7).** No test saves from two `Presets` objects on the
-   same file, or saves over a file that was refused on load.
 
 ---
 

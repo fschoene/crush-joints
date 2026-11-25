@@ -943,6 +943,95 @@ namespace
 
         tempFile.deleteFile();
     }
+    void testPresetLibrarySharing()
+    {
+        // Several instances share one library file (BUGS.md M7).
+        const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                              .getNonexistentChildFile("CrushJointsSharedPresets", ".xml");
+
+        CrushJoints::Preset preset;
+
+        {
+            CrushJoints::Presets a(file);
+            CrushJoints::Presets b(file);
+            a.initPresets();
+            b.initPresets();
+
+            preset.name = "One";
+            check(a.saveUserPreset(preset) == 32, "instance A saves One");
+
+            preset.name = "Two";
+            check(b.saveUserPreset(preset) >= 0, "stale instance B saves Two");
+            check(b.findUserPreset("One") >= 0, "B's save picks up A's preset");
+
+            // A still only knows One at index 32; renaming by that index must
+            // keep B's preset.
+            check(a.renameUserPreset(32, "One Renamed"), "stale instance A renames One");
+
+            CrushJoints::Presets c(file);
+            c.initPresets();
+            check(c.getNumUserPresets() == 2, "no instance erased the other's preset");
+            check(c.findUserPreset("One Renamed") >= 0, "A's rename is kept");
+            check(c.findUserPreset("Two") >= 0, "B's preset is kept");
+
+            // B's view is stale again: it still lists "One", which A renamed.
+            // Deleting by that stale index must not delete whatever preset
+            // now sits there.
+            check(! b.deleteUserPreset(b.findUserPreset("One")),
+                  "deleting a preset renamed elsewhere is refused");
+
+            CrushJoints::Presets d(file);
+            d.initPresets();
+            check(d.getNumUserPresets() == 2, "a stale delete removes nothing");
+
+            check(b.deleteUserPreset(b.findUserPreset("Two")), "B deletes its own preset");
+
+            a.reloadUserPresets();
+            check(a.getNumUserPresets() == 1 && a.findUserPreset("One Renamed") >= 0,
+                  "reload shows presets changed by other instances");
+        }
+
+        file.deleteFile();
+
+        // A library written by a newer version is never overwritten.
+        {
+            const auto futureText = juce::String(R"(<?xml version="1.0"?>
+<CRUSHJOINTS_PRESETS version="2"><PRESET name="Future"/></CRUSHJOINTS_PRESETS>)");
+            file.replaceWithText(futureText);
+            const auto writtenFuture = file.loadFileAsString();
+
+            CrushJoints::Presets presets(file);
+            presets.initPresets();
+            preset.name = "Downgrade";
+            check(presets.saveUserPreset(preset) == -1, "saving over a newer library is refused");
+            check(file.loadFileAsString() == writtenFuture, "newer library is left untouched");
+            file.deleteFile();
+        }
+
+        // An unreadable library is moved aside, not overwritten.
+        {
+            const auto brokenText = juce::String("<CRUSHJOINTS_PRESETS version=\"1\"><PRESET name=");
+            file.replaceWithText(brokenText);
+
+            CrushJoints::Presets presets(file);
+            presets.initPresets();
+            const auto backup = presets.getUnreadableBackupFile();
+            backup.deleteFile();
+
+            preset.name = "Fresh";
+            check(presets.saveUserPreset(preset) == 32, "saving over an unreadable library works");
+            check(backup.existsAsFile() && backup.loadFileAsString() == brokenText,
+                  "unreadable library is kept as a backup");
+
+            CrushJoints::Presets reloaded(file);
+            reloaded.initPresets();
+            check(reloaded.getNumUserPresets() == 1 && reloaded.findUserPreset("Fresh") == 32,
+                  "new library holds the saved preset");
+
+            backup.deleteFile();
+            file.deleteFile();
+        }
+    }
 }
 
 int main()
@@ -958,6 +1047,7 @@ int main()
     testCompressorDynamics();
     testMaster();
     testPresets();
+    testPresetLibrarySharing();
 
     if (failures == 0)
     {

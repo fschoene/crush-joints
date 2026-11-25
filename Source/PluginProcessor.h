@@ -119,6 +119,10 @@ public:
     int getNumFactoryPresets() const;
     CrushJoints::PresetCategory getPresetCategory(int programIndex) const;
 
+    /** Re-reads the user preset library from disk (presets saved by other
+        instances), keeping the current user preset selected by name. */
+    void reloadUserPresets();
+
     /** Number of entries in the editor's combined factory + user list. */
     int getNumUiPrograms() const;
 
@@ -196,6 +200,9 @@ private:
     void applyParameterSnapshot(const ParameterSnapshot& snapshot);
     void storeCurrentParametersInSlot(int slot);
     void initialiseABState();
+
+    juce::String getCurrentUserPresetName() const;
+    void reselectUserPreset(const juce::String& name);
 
     void applyPreset(const CrushJoints::Preset& preset);
     CrushJoints::Preset captureAsPreset(const juce::String& name) const;

@@ -1384,7 +1384,8 @@ void CrushJointsAudioProcessorEditor::showSavePresetDialog()
                                         juce::MessageBoxIconType::WarningIcon,
                                         "Save Preset",
                                         "Could not save the preset. Check that the name is not "
-                                        "empty and that the preset folder is writable.");
+                                        "empty, that the preset folder is writable, and that the "
+                                        "preset library was not written by a newer CrushJoints.");
                                 }
                             }),
                             true);

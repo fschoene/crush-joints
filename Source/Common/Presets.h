@@ -73,6 +73,18 @@ namespace CrushJoints
         /** Renames a user preset. Factory presets cannot be renamed. */
         bool renameUserPreset(int index, const juce::String& newName);
 
+        /** Re-reads the user presets from disk, so presets saved by other
+            plugin instances appear. Keeps the current list if the file
+            cannot be read. */
+        void reloadUserPresets();
+
+        /** Combined program index of the user preset with this name
+            (case-insensitive), or -1. */
+        int findUserPreset(const juce::String& name) const;
+
+        /** Sibling file an unreadable library is moved to before a write. */
+        juce::File getUnreadableBackupFile() const;
+
         static juce::File getDefaultUserPresetFile();
 
         const juce::File& getUserPresetFile() const noexcept { return userPresetFile; }
@@ -80,12 +92,32 @@ namespace CrushJoints
     private:
         void createFactoryPresets();
         void createLegacyPresets();
-        void loadUserPresets();
+        enum class ReadResult
+        {
+            ok,
+            missing,
+            unreadable,   // too large, DTD, parse error or foreign root
+            newerVersion
+        };
+
+        ReadResult readUserPresetFile(std::vector<Preset>& result) const;
+
+        /** Called with presetLock and the file lock held, before every
+            read-modify-write. Refreshes userPresets from disk so changes made
+            by other instances are kept. Returns false if the library must not
+            be written (written by a newer version, or an unreadable file
+            could not be moved aside). */
+        bool refreshBeforeWrite();
+
         bool writeUserPresets(const std::vector<Preset>& presetsToWrite) const;
 
         std::vector<Preset> factoryPresets;
         std::vector<Preset> userPresets;
         juce::File userPresetFile;
         mutable juce::CriticalSection presetLock;
+
+        // Serialises read-modify-write cycles between plugin instances,
+        // including instances in other processes.
+        juce::InterProcessLock fileLock;
     };
 }

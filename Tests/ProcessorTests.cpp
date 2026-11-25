@@ -1441,6 +1441,37 @@ namespace
 
         tempFile.deleteFile();
     }
+    void testSharedPresetLibrary()
+    {
+        // The current user preset follows its name when other instances
+        // change the shared library (BUGS.md M7).
+        const auto tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                  .getNonexistentChildFile("CrushJointsSharedProcessorPresets", ".xml");
+
+        {
+            CrushJointsAudioProcessor first(tempFile);
+            check(first.saveUserPreset("X") == 32, "first instance saves X");
+            check(first.saveUserPreset("Y") == 33, "first instance saves Y");
+            check(first.getCurrentUiProgram() == 33, "Y is current");
+
+            CrushJointsAudioProcessor second(tempFile);
+            check(second.deleteUserPreset(32), "second instance deletes X");
+
+            first.reloadUserPresets();
+            check(first.getNumUiPrograms() == 33, "first instance sees the deletion");
+            check(first.getCurrentUiProgram() == 32
+                      && first.getProgramName(first.getCurrentUiProgram()) == "Y",
+                  "Y stays selected after its index moved");
+
+            check(second.saveUserPreset("Z") == 33, "second instance saves Z");
+            check(first.saveUserPreset("W") == 34, "first instance saves W after Z");
+
+            CrushJointsAudioProcessor third(tempFile);
+            check(third.getNumUiPrograms() == 35, "Y, Z and W all survive");
+        }
+
+        tempFile.deleteFile();
+    }
 }
 
 int main()
@@ -1465,6 +1496,7 @@ int main()
     testParameterLocksAndRandomize();
     testUiStyleAndActivity();
     testCustomPresetFromProcessor();
+    testSharedPresetLibrary();
 
     if (failures == 0)
     {

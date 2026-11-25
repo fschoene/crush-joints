@@ -2,6 +2,7 @@
 
 #include "CutoffCurve.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace CrushJoints
@@ -9,6 +10,37 @@ namespace CrushJoints
     namespace
     {
         constexpr juce::int64 kMaxPresetFileBytes = 2 * 1024 * 1024;
+        constexpr int kFileLockTimeoutMs = 2000;
+
+        juce::String fileLockName(const juce::File& file)
+        {
+            return "CrushJointsPresets_"
+                 + juce::String::toHexString(file.getFullPathName().hashCode64());
+        }
+
+        // Holds the inter-process lock for one read-modify-write cycle.
+        class ScopedFileLock
+        {
+        public:
+            explicit ScopedFileLock(juce::InterProcessLock& lockToUse)
+                : lock(lockToUse), locked(lockToUse.enter(kFileLockTimeoutMs))
+            {
+            }
+
+            ~ScopedFileLock()
+            {
+                if (locked)
+                    lock.exit();
+            }
+
+            bool isLocked() const noexcept { return locked; }
+
+        private:
+            juce::InterProcessLock& lock;
+            const bool locked;
+
+            JUCE_DECLARE_NON_COPYABLE(ScopedFileLock)
+        };
 
         float finiteAttribute(const juce::XmlElement& element,
                               const char* name,
@@ -284,8 +316,16 @@ namespace CrushJoints
     }
 
     Presets::Presets(juce::File file)
-        : userPresetFile(std::move(file))
+        : userPresetFile(std::move(file)),
+          fileLock(fileLockName(userPresetFile))
     {
+    }
+
+    juce::File Presets::getUnreadableBackupFile() const
+    {
+        return userPresetFile.getSiblingFile(userPresetFile.getFileNameWithoutExtension()
+                                             + ".unreadable"
+                                             + userPresetFile.getFileExtension());
     }
 
     juce::File Presets::getDefaultUserPresetFile()
@@ -328,7 +368,75 @@ namespace CrushJoints
         }
        #endif
 
-        loadUserPresets();
+        std::vector<Preset> loaded;
+
+        if (readUserPresetFile(loaded) == ReadResult::ok)
+            userPresets = std::move(loaded);
+    }
+
+    void Presets::reloadUserPresets()
+    {
+        const juce::ScopedLock lock(presetLock);
+        std::vector<Preset> loaded;
+
+        switch (readUserPresetFile(loaded))
+        {
+            case ReadResult::ok:
+                userPresets = std::move(loaded);
+                break;
+
+            case ReadResult::missing:
+                userPresets.clear();
+                break;
+
+            case ReadResult::unreadable:
+            case ReadResult::newerVersion:
+                // Keep what we have; it may be the only good copy.
+                break;
+        }
+    }
+
+    int Presets::findUserPreset(const juce::String& name) const
+    {
+        const juce::ScopedLock lock(presetLock);
+
+        for (size_t i = 0; i < userPresets.size(); ++i)
+            if (userPresets[i].name.equalsIgnoreCase(name))
+                return static_cast<int>(factoryPresets.size() + i);
+
+        return -1;
+    }
+
+    bool Presets::refreshBeforeWrite()
+    {
+        std::vector<Preset> onDisk;
+
+        switch (readUserPresetFile(onDisk))
+        {
+            case ReadResult::ok:
+                userPresets = std::move(onDisk);
+                return true;
+
+            case ReadResult::missing:
+                // Never written, or removed by the user: start from empty
+                // rather than resurrecting presets from memory.
+                userPresets.clear();
+                return true;
+
+            case ReadResult::newerVersion:
+                // A newer CrushJoints owns this file; never downgrade it.
+                return false;
+
+            case ReadResult::unreadable:
+            {
+                // Keep the damaged file for recovery and continue from the
+                // list loaded earlier, which may be the only good copy.
+                const auto backup = getUnreadableBackupFile().getNonexistentSibling(false);
+                return userPresetFile.moveFileTo(backup);
+            }
+        }
+
+        return false;
     }
 
     int Presets::getNumPresets() const
@@ -450,6 +558,11 @@ namespace CrushJoints
             if (factory.name.equalsIgnoreCase(preset.name))
                 return -1;
 
+        const ScopedFileLock fileGuard(fileLock);
+
+        if (! fileGuard.isLocked() || ! refreshBeforeWrite())
+            return -1;
+
         auto updated = userPresets;
         int userIndex = -1;
 
@@ -485,8 +598,23 @@ namespace CrushJoints
         if (userIndex < 0 || userIndex >= static_cast<int>(userPresets.size()))
             return false;
 
+        // The index refers to the list the caller saw; resolve it by name
+        // after re-reading, since another instance may have changed the file.
+        const auto name = userPresets[static_cast<size_t>(userIndex)].name;
+
+        const ScopedFileLock fileGuard(fileLock);
+
+        if (! fileGuard.isLocked() || ! refreshBeforeWrite())
+            return false;
+
         auto updated = userPresets;
-        updated.erase(updated.begin() + userIndex);
+        const auto found = std::find_if(updated.begin(), updated.end(),
+                                        [&name](const Preset& p) { return p.name.equalsIgnoreCase(name); });
+
+        if (found == updated.end())
+            return false;
+
+        updated.erase(found);
 
         if (! writeUserPresets(updated))
             return false;
@@ -512,12 +640,28 @@ namespace CrushJoints
             if (factory.name.equalsIgnoreCase(trimmed))
                 return false;
 
+        const auto oldName = userPresets[static_cast<size_t>(userIndex)].name;
+
+        const ScopedFileLock fileGuard(fileLock);
+
+        if (! fileGuard.isLocked() || ! refreshBeforeWrite())
+            return false;
+
+        int target = -1;
+
         for (int i = 0; i < static_cast<int>(userPresets.size()); ++i)
-            if (i != userIndex && userPresets[static_cast<size_t>(i)].name.equalsIgnoreCase(trimmed))
+            if (userPresets[static_cast<size_t>(i)].name.equalsIgnoreCase(oldName))
+                target = i;
+
+        if (target < 0)
+            return false;
+
+        for (int i = 0; i < static_cast<int>(userPresets.size()); ++i)
+            if (i != target && userPresets[static_cast<size_t>(i)].name.equalsIgnoreCase(trimmed))
                 return false;
 
         auto updated = userPresets;
-        updated[static_cast<size_t>(userIndex)].name = trimmed;
+        updated[static_cast<size_t>(target)].name = trimmed;
 
         if (! writeUserPresets(updated))
             return false;
@@ -526,30 +670,30 @@ namespace CrushJoints
         return true;
     }
 
-    void Presets::loadUserPresets()
+    Presets::ReadResult Presets::readUserPresetFile(std::vector<Preset>& result) const
     {
-        userPresets.clear();
+        result.clear();
 
         if (! userPresetFile.existsAsFile())
-            return;
+            return ReadResult::missing;
 
         if (userPresetFile.getSize() > kMaxPresetFileBytes)
-            return;
+            return ReadResult::unreadable;
 
         const auto text = userPresetFile.loadFileAsString();
 
         // JUCE's XML parser expands external DTD entities by reading local
         // files. A preset file never needs a DTD, so reject one outright.
         if (text.containsIgnoreCase("<!DOCTYPE") || text.containsIgnoreCase("<!ENTITY"))
-            return;
+            return ReadResult::unreadable;
 
         auto xml = juce::XmlDocument::parse(text);
 
         if (xml == nullptr || ! xml->hasTagName("CRUSHJOINTS_PRESETS"))
-            return;
+            return ReadResult::unreadable;
 
         if (xml->getIntAttribute("version", 1) > 1)
-            return;
+            return ReadResult::newerVersion;
 
         for (auto* element = xml->getFirstChildElement();
              element != nullptr;
@@ -630,7 +774,7 @@ namespace CrushJoints
 
             bool duplicate = false;
 
-            for (const auto& existing : userPresets)
+            for (const auto& existing : result)
             {
                 if (existing.name.equalsIgnoreCase(preset.name))
                 {
@@ -640,8 +784,10 @@ namespace CrushJoints
             }
 
             if (! duplicate)
-                userPresets.push_back(preset);
+                result.push_back(preset);
         }
+
+        return ReadResult::ok;
     }
 
     bool Presets::writeUserPresets(const std::vector<Preset>& presetsToWrite) const

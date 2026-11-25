@@ -743,6 +743,8 @@ bool CrushJointsAudioProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* CrushJointsAudioProcessor::createEditor()
 {
+    // Pick up presets saved by other instances since this one was created.
+    reloadUserPresets();
     return new CrushJointsAudioProcessorEditor(*this);
 }
 
@@ -822,10 +824,48 @@ const juce::String CrushJointsAudioProcessor::getProgramName(int index)
     return "Default";
 }
 
+juce::String CrushJointsAudioProcessor::getCurrentUserPresetName() const
+{
+    const int current = currentProgram.load();
+    return presets.isUserPreset(current) ? presets.getPreset(current).name : juce::String();
+}
+
+void CrushJointsAudioProcessor::reselectUserPreset(const juce::String& name)
+{
+    // User preset indices can shift when the library is re-read from disk
+    // (another instance may have added or removed presets). Follow the
+    // current preset by name; factory indices never move.
+    if (name.isEmpty())
+        return;
+
+    const int index = presets.findUserPreset(name);
+
+    if (index >= 0)
+        currentProgram.store(index);
+    else
+        currentProgram.store(juce::jlimit(0, juce::jmax(0, getNumUiPrograms() - 1),
+                                          currentProgram.load()));
+}
+
+void CrushJointsAudioProcessor::reloadUserPresets()
+{
+    const auto currentName = getCurrentUserPresetName();
+    presets.reloadUserPresets();
+    reselectUserPreset(currentName);
+    sendChangeMessage();
+}
+
 void CrushJointsAudioProcessor::changeProgramName(int index, const juce::String& newName)
 {
+    auto currentName = getCurrentUserPresetName();
+
+    if (index == currentProgram.load())
+        currentName = newName.trim().substring(0, 64);
+
     if (! presets.renameUserPreset(index, newName))
         return;
+
+    reselectUserPreset(currentName);
 
     updateHostDisplay();
     sendChangeMessage();
@@ -859,7 +899,7 @@ bool CrushJointsAudioProcessor::deleteUserPreset(int programIndex)
 
     const int current = currentProgram.load();
     const bool wasCurrent = programIndex == current;
-    const bool wasBeforeCurrent = programIndex < current;
+    const auto currentName = getCurrentUserPresetName();
 
     if (! presets.deleteUserPreset(programIndex))
         return false;
@@ -876,9 +916,9 @@ bool CrushJointsAudioProcessor::deleteUserPreset(int programIndex)
         applyPreset(presets.getPreset(fallback));
         storeCurrentParametersInSlot(getActiveABSlot());
     }
-    else if (wasBeforeCurrent)
+    else
     {
-        currentProgram.fetch_sub(1);
+        reselectUserPreset(currentName);
     }
 
     updateHostDisplay();
