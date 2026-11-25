@@ -78,6 +78,10 @@ namespace CrushJoints
         setColour(juce::TextEditor::highlightColourId, tokens.accent.withAlpha(0.3f));
         setColour(juce::TextEditor::highlightedTextColourId, tokens.ink);
 
+        setColour(juce::ListBox::backgroundColourId, tokens.paper);
+        setColour(juce::ListBox::outlineColourId, tokens.ink);
+        setColour(juce::ListBox::textColourId, tokens.ink);
+
         setColour(juce::TooltipWindow::backgroundColourId, tokens.ink);
         setColour(juce::TooltipWindow::textColourId, tokens.paper);
         setColour(juce::TooltipWindow::outlineColourId, tokens.ink);

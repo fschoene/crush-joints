@@ -11,6 +11,7 @@
 #include "GUI/ModuleFoot.h"
 #include "GUI/AnimatedToggleButton.h"
 #include "GUI/FooterBar.h"
+#include "GUI/PresetSelector.h"
 
 using CrushJointsLookAndFeel = CrushJoints::CrushJointsLookAndFeel;
 using LockButton = CrushJoints::LockButton;
@@ -61,6 +62,10 @@ private:
     void addToContent(juce::Component& component) { contentComponent.addAndMakeVisible(component); }
     void showSavePresetDialog();
     void showDeletePresetDialog();
+    void showPresetMenu();
+    void showPresetSearch();
+    void showExportPresetsDialog();
+    void showImportPresetsDialog();
 
     CrushJointsAudioProcessor& processorRef;
     juce::AudioProcessorValueTreeState& apvts;
@@ -75,7 +80,7 @@ private:
     juce::TextButton abButtonB;
     juce::TextButton copyABButton;
     juce::Label presetLabel;
-    juce::ComboBox presetBox;
+    CrushJoints::PresetSelector presetBox;
     juce::TextButton savePresetButton;
     juce::TextButton deletePresetButton;
     juce::TextButton styleButton;
@@ -166,6 +171,7 @@ private:
     std::array<juce::Rectangle<int>, 5> moduleDividers {};
 
     bool updatingPresetBox = false;
+    std::unique_ptr<juce::FileChooser> presetFileChooser;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CrushJointsAudioProcessorEditor)
 };

@@ -3,6 +3,8 @@
 #include <juce_graphics/juce_graphics.h>
 
 #include "PluginProcessor.h"
+#include "GUI/PresetSearchPanel.h"
+#include "GUI/CrushJointsLookAndFeel.h"
 #include "DSP/Distortion.h"
 #include "DSP/LadderFilter.h"
 #include "DSP/Master.h"
@@ -287,6 +289,43 @@ namespace
     {
         if (std::getenv("CRUSHJOINTS_RENDER_UI") == nullptr)
             return;
+
+        for (const auto style : { CrushJoints::UiStyle::risograph, CrushJoints::UiStyle::duotone })
+        {
+            CrushJoints::CrushJointsLookAndFeel lookAndFeel;
+            lookAndFeel.setStyle(style);
+
+            CrushJoints::PresetSearchPanel panel({ { 0, "Default", "Default", false },
+                                                   { 12, "Annihilate", "Legacy / Original", true },
+                                                   { 13, "American Crunch", "Legacy / Original", false },
+                                                   { 1, "Crunchy Drums", "CrushClone", false },
+                                                   { 32, "My Crunch", "User", true } },
+                                                 13);
+            panel.setLookAndFeel(&lookAndFeel);
+            panel.setSearchText("cru");
+
+            juce::Image image(juce::Image::ARGB, panel.getWidth() * 2, panel.getHeight() * 2, true);
+            {
+                juce::Graphics g(image);
+                g.addTransform(juce::AffineTransform::scale(2.0f));
+                g.fillAll(lookAndFeel.findColour(juce::PopupMenu::backgroundColourId));
+                panel.paintEntireComponent(g, true);
+            }
+
+            const juce::File file("/tmp/crush-preset-search-"
+                                  + juce::String(style == CrushJoints::UiStyle::duotone ? "duotone" : "risograph")
+                                  + ".png");
+            file.deleteFile();
+
+            if (auto stream = file.createOutputStream())
+            {
+                juce::PNGImageFormat png;
+                png.writeImageToStream(image, *stream);
+                std::cout << "Wrote " << file.getFullPathName() << "\n";
+            }
+
+            panel.setLookAndFeel(nullptr);
+        }
 
         auto renderState = [](const juce::String& tag, bool masterOff, int program = -1,
                               bool lockParameters = true, float scale = 1.0f,
@@ -1472,6 +1511,74 @@ namespace
 
         tempFile.deleteFile();
     }
+
+    void testFavouritesFromProcessor()
+    {
+        const auto tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                  .getNonexistentChildFile("CrushJointsFavouriteProcessorPresets", ".xml");
+
+        {
+            CrushJointsAudioProcessor first(tempFile);
+            check(first.saveUserPreset("A") == 32, "first instance saves A");
+            check(first.saveUserPreset("B") == 33, "first instance saves B");
+            check(first.getCurrentUiProgram() == 33, "B is current");
+
+            CrushJointsAudioProcessor second(tempFile);
+            check(second.deleteUserPreset(32), "second instance deletes A");
+
+            // Toggling a favourite re-reads the library, so B moves to 32.
+            check(first.setFavouritePreset(3, true), "factory favourite from the processor");
+            check(first.getCurrentUiProgram() == 32
+                      && first.getProgramName(first.getCurrentUiProgram()) == "B",
+                  "current user preset follows its name after a favourite write");
+
+            check(first.setFavouritePreset(32, true), "user favourite from the processor");
+            const auto favourites = second.getFavouritePresets();
+            check(favourites.empty(), "other instance shows favourites only after reload");
+            second.reloadUserPresets();
+            check(second.getFavouritePresets().size() == 2 && second.isFavouritePreset(32),
+                  "favourites are shared between instances");
+
+            const auto exportFile = tempFile.getSiblingFile("CrushJointsProcessorExport.xml");
+            check(first.exportUserPresets(exportFile), "processor exports user presets");
+            check(second.deleteUserPreset(32), "second instance deletes B");
+            const auto result = first.importUserPresets(exportFile);
+            check(result.ok && result.added == 1 && first.getNumUiPrograms() == 33,
+                  "processor imports the exported preset");
+            exportFile.deleteFile();
+        }
+
+        tempFile.deleteFile();
+    }
+
+    void testPresetSearchPanel()
+    {
+        std::vector<CrushJoints::PresetSearchEntry> entries {
+            { 0, "Default", "Default", false },
+            { 12, "Annihilate", "Legacy / Original", true },
+            { 13, "American Crunch", "Legacy / Original", false },
+            { 32, "My Crunch", "User", true },
+        };
+
+        CrushJoints::PresetSearchPanel panel(entries, 13);
+        check(panel.getNumVisibleResults() == 4, "search panel lists every preset");
+
+        panel.setSearchText("crunch");
+        check(panel.getNumVisibleResults() == 2, "search filters by name");
+
+        panel.setSearchText("crunch user");
+        check(panel.getNumVisibleResults() == 1 && panel.getVisibleResultIndex(0) == 32,
+              "search filters by name and bank");
+
+        panel.setSearchText("zzz");
+        check(panel.getNumVisibleResults() == 0, "search can match nothing");
+
+        int chosen = -1;
+        panel.onChoose = [&chosen](int index) { chosen = index; };
+        panel.setSearchText("anni");
+        check(panel.getVisibleResultIndex(0) == 12, "matching preset is listed");
+        check(chosen == -1, "filtering does not load a preset");
+    }
 }
 
 int main()
@@ -1497,6 +1604,8 @@ int main()
     testUiStyleAndActivity();
     testCustomPresetFromProcessor();
     testSharedPresetLibrary();
+    testFavouritesFromProcessor();
+    testPresetSearchPanel();
 
     if (failures == 0)
     {

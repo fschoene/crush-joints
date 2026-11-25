@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "GUI/PresetSearchPanel.h"
 
 namespace
 {
@@ -123,6 +124,8 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
         if (index >= 0)
             processorRef.selectProgram(index);
     };
+    presetBox.onShowPopup = [this] { showPresetMenu(); };
+    presetBox.setTooltip("Choose a preset by bank, search presets or manage favourites");
     addToContent(presetBox);
 
     savePresetButton.setButtonText("Save...");
@@ -513,7 +516,8 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
     configureAccessibility(abButtonA, "A/B slot A", "Select A/B snapshot A");
     configureAccessibility(abButtonB, "A/B slot B", "Select A/B snapshot B");
     configureAccessibility(copyABButton, "Copy A/B slot", "Copy the active A/B snapshot to the other slot");
-    configureAccessibility(presetBox, "Preset", "Select a factory or user preset");
+    configureAccessibility(presetBox, "Preset",
+                           "Select a preset by bank, search presets or manage favourites");
     configureAccessibility(savePresetButton, "Save preset", "Save the current settings as a user preset");
     configureAccessibility(deletePresetButton, "Delete preset", "Delete the selected user preset");
     configureAccessibility(styleButton, "Style",
@@ -1277,8 +1281,10 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
         }
     }
 
-    addCategory(CrushJoints::PresetCategory::legacy, "Legacy / Original");
-    addCategory(CrushJoints::PresetCategory::crushClone, "CrushClone");
+    addCategory(CrushJoints::PresetCategory::legacy,
+                CrushJoints::getPresetCategoryName(CrushJoints::PresetCategory::legacy));
+    addCategory(CrushJoints::PresetCategory::crushClone,
+                CrushJoints::getPresetCategoryName(CrushJoints::PresetCategory::crushClone));
 
     int userPresetCount = 0;
 
@@ -1289,7 +1295,8 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
     if (userPresetCount == 0)
         presetBox.addSectionHeading("User - none saved yet");
     else
-        addCategory(CrushJoints::PresetCategory::user, "User");
+        addCategory(CrushJoints::PresetCategory::user,
+                    CrushJoints::getPresetCategoryName(CrushJoints::PresetCategory::user));
 
     chainStrip.setOrder(processorRef.getChainOrder());
 
@@ -1414,4 +1421,269 @@ void CrushJointsAudioProcessorEditor::showDeletePresetDialog()
             if (result != 0 && safeThis != nullptr)
                 safeThis->processorRef.deleteUserPreset(currentProgram);
         }));
+}
+
+//==============================================================================
+// Preset menu: Default, favourites and one submenu per bank, then search,
+// favourite toggling and import/export.
+namespace
+{
+    enum PresetMenuCommand
+    {
+        // Preset items use their program index + 1; commands sit far above.
+        presetCommandBase = 1000000,
+        presetCommandSearch,
+        presetCommandToggleFavourite,
+        presetCommandImport,
+        presetCommandExport
+    };
+}
+
+void CrushJointsAudioProcessorEditor::showPresetMenu()
+{
+    using CrushJoints::PresetCategory;
+
+    const int numPresets = processorRef.getNumUiPrograms();
+    const int currentProgram = processorRef.getCurrentUiProgram();
+
+    const auto addPresetItem = [this, currentProgram](juce::PopupMenu& menu, int index)
+    {
+        menu.addItem(index + 1, processorRef.getProgramName(index), true, index == currentProgram);
+    };
+
+    juce::PopupMenu menu;
+
+    for (int i = 0; i < numPresets; ++i)
+    {
+        if (processorRef.getPresetCategory(i) == PresetCategory::defaultPreset)
+        {
+            addPresetItem(menu, i);
+            break;
+        }
+    }
+
+    const auto favourites = processorRef.getFavouritePresets();
+
+    if (favourites.empty())
+    {
+        menu.addItem(juce::PopupMenu::Item("Favourites - none yet").setEnabled(false));
+    }
+    else
+    {
+        juce::PopupMenu favouritesMenu;
+        bool containsCurrent = false;
+
+        for (const int index : favourites)
+        {
+            addPresetItem(favouritesMenu, index);
+            containsCurrent = containsCurrent || index == currentProgram;
+        }
+
+        menu.addSubMenu("Favourites", favouritesMenu, true, nullptr, containsCurrent);
+    }
+
+    menu.addSeparator();
+
+    for (const auto category : { PresetCategory::legacy,
+                                 PresetCategory::crushClone,
+                                 PresetCategory::user })
+    {
+        juce::PopupMenu bankMenu;
+        bool containsCurrent = false;
+
+        for (int i = 0; i < numPresets; ++i)
+        {
+            if (processorRef.getPresetCategory(i) != category)
+                continue;
+
+            addPresetItem(bankMenu, i);
+            containsCurrent = containsCurrent || i == currentProgram;
+        }
+
+        const auto bankName = CrushJoints::getPresetCategoryName(category);
+
+        if (bankMenu.getNumItems() == 0)
+            menu.addItem(juce::PopupMenu::Item(bankName + " - none saved yet").setEnabled(false));
+        else
+            menu.addSubMenu(bankName, bankMenu, true, nullptr, containsCurrent);
+    }
+
+    menu.addSeparator();
+    menu.addItem(presetCommandSearch, "Search presets...");
+
+    const auto currentName = processorRef.getProgramName(currentProgram);
+    const bool currentIsFavourite = processorRef.isFavouritePreset(currentProgram);
+    menu.addItem(presetCommandToggleFavourite,
+                 currentIsFavourite ? "Remove \"" + currentName + "\" from favourites"
+                                    : "Add \"" + currentName + "\" to favourites");
+
+    menu.addSeparator();
+    menu.addItem(presetCommandImport, "Import presets...");
+    menu.addItem(presetCommandExport, "Export user presets...",
+                 processorRef.getNumUiPrograms() > processorRef.getNumFactoryPresets());
+
+    juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
+
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&presetBox)
+                                                 .withMinimumWidth(presetBox.getWidth()),
+                       [safeThis, currentProgram, currentIsFavourite](int result)
+                       {
+                           if (safeThis == nullptr)
+                               return;
+
+                           auto& editor = *safeThis;
+
+                           // A mouse click opened the menu through the combo
+                           // box, which waits for hidePopup() before it opens
+                           // another one.
+                           editor.presetBox.hidePopup();
+
+                           if (result == 0)
+                               return;
+
+                           switch (result)
+                           {
+                               case presetCommandSearch:
+                                   editor.showPresetSearch();
+                                   return;
+
+                               case presetCommandToggleFavourite:
+                                   if (! editor.processorRef.setFavouritePreset(currentProgram,
+                                                                                ! currentIsFavourite))
+                                       juce::AlertWindow::showMessageBoxAsync(
+                                           juce::MessageBoxIconType::WarningIcon,
+                                           "Favourites",
+                                           "Could not save the favourite. Check that the preset "
+                                           "folder is writable.");
+                                   return;
+
+                               case presetCommandImport:
+                                   editor.showImportPresetsDialog();
+                                   return;
+
+                               case presetCommandExport:
+                                   editor.showExportPresetsDialog();
+                                   return;
+
+                               default:
+                                   break;
+                           }
+
+                           if (result > 0 && result < presetCommandBase)
+                               editor.processorRef.selectProgram(result - 1);
+                       });
+}
+
+void CrushJointsAudioProcessorEditor::showPresetSearch()
+{
+    std::vector<CrushJoints::PresetSearchEntry> entries;
+    const int numPresets = processorRef.getNumUiPrograms();
+    entries.reserve(static_cast<size_t>(numPresets));
+
+    for (int i = 0; i < numPresets; ++i)
+    {
+        CrushJoints::PresetSearchEntry entry;
+        entry.index = i;
+        entry.name = processorRef.getProgramName(i);
+        entry.bank = CrushJoints::getPresetCategoryName(processorRef.getPresetCategory(i));
+        entry.favourite = processorRef.isFavouritePreset(i);
+        entries.push_back(std::move(entry));
+    }
+
+    auto panel = std::make_unique<CrushJoints::PresetSearchPanel>(std::move(entries),
+                                                                  processorRef.getCurrentUiProgram());
+
+    juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
+
+    panel->onChoose = [safeThis](int index)
+    {
+        if (safeThis != nullptr)
+            safeThis->processorRef.selectProgram(index);
+    };
+
+    panel->onSetFavourite = [safeThis](int index, bool favourite)
+    {
+        return safeThis != nullptr && safeThis->processorRef.setFavouritePreset(index, favourite);
+    };
+
+    juce::CallOutBox::launchAsynchronously(std::move(panel), presetBox.getBounds(), &contentComponent);
+}
+
+void CrushJointsAudioProcessorEditor::showExportPresetsDialog()
+{
+    const auto start = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                           .getChildFile("CrushJoints Presets.xml");
+
+    presetFileChooser = std::make_unique<juce::FileChooser>("Export user presets", start, "*.xml");
+
+    juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
+
+    presetFileChooser->launchAsync(juce::FileBrowserComponent::saveMode
+                                       | juce::FileBrowserComponent::canSelectFiles
+                                       | juce::FileBrowserComponent::warnAboutOverwriting,
+                                   [safeThis](const juce::FileChooser& chooser)
+                                   {
+                                       auto file = chooser.getResult();
+
+                                       if (safeThis == nullptr || file == juce::File())
+                                           return;
+
+                                       if (! file.hasFileExtension("xml"))
+                                           file = file.withFileExtension("xml");
+
+                                       if (! safeThis->processorRef.exportUserPresets(file))
+                                           juce::AlertWindow::showMessageBoxAsync(
+                                               juce::MessageBoxIconType::WarningIcon,
+                                               "Export Presets",
+                                               "Could not write " + file.getFullPathName() + ".");
+                                   });
+}
+
+void CrushJointsAudioProcessorEditor::showImportPresetsDialog()
+{
+    presetFileChooser = std::make_unique<juce::FileChooser>(
+        "Import presets",
+        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
+        "*.xml");
+
+    juce::Component::SafePointer<CrushJointsAudioProcessorEditor> safeThis(this);
+
+    presetFileChooser->launchAsync(juce::FileBrowserComponent::openMode
+                                       | juce::FileBrowserComponent::canSelectFiles,
+                                   [safeThis](const juce::FileChooser& chooser)
+                                   {
+                                       const auto file = chooser.getResult();
+
+                                       if (safeThis == nullptr || file == juce::File())
+                                           return;
+
+                                       const auto result = safeThis->processorRef.importUserPresets(file);
+
+                                       if (! result.ok)
+                                       {
+                                           juce::AlertWindow::showMessageBoxAsync(
+                                               juce::MessageBoxIconType::WarningIcon,
+                                               "Import Presets",
+                                               "Could not import " + file.getFileName()
+                                                   + ". It must be a CrushJoints preset file, and "
+                                                     "the preset folder must be writable.");
+                                           return;
+                                       }
+
+                                       juce::String message;
+                                       message << result.added << (result.added == 1 ? " preset" : " presets")
+                                               << " imported into the User bank.";
+
+                                       if (result.renamed > 0)
+                                           message << "\n" << result.renamed
+                                                   << " got a numbered name because the name was taken.";
+
+                                       if (result.unchanged > 0)
+                                           message << "\n" << result.unchanged
+                                                   << " already existed with the same settings.";
+
+                                       juce::AlertWindow::showMessageBoxAsync(
+                                           juce::MessageBoxIconType::InfoIcon,
+                                           "Import Presets", message);
+                                   });
 }
