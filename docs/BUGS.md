@@ -71,7 +71,111 @@ Severity classes:
 
 ## Open
 
-No major issues are open. The remaining items are the habits and test gaps below.
+Found by a read-only hardening review of `v2` (commit `7e9f6dd`) on 2026-11-25. Each item
+was verified against the code and, where JUCE behaviour matters, the JUCE 9.0.4 sources.
+Not yet built or reproduced in a test.
+
+### Major
+
+#### M6. Mix ramp breaks at 100 % wet (clicks)
+
+`PluginProcessor.cpp` (`needsDrySignal = mix < 0.999f`) and `Master.cpp` (no-dry branch).
+When the Mix target reaches ≥ 0.999 the processor skips the dry copy and Master's
+`smoothedMix` is never advanced. A jump from e.g. 30 % to 100 % (preset, A/B, Randomize,
+automation step, fast drag) switches instantly instead of ramping over 10 ms, and the
+smoother keeps its stale value, so the next move below 100 % starts from it and clicks
+again. Fix: keep the dry path while `mix < 0.999 || master.isMixSmoothing()` (or always
+capture dry); Gain Match's mixed-RMS estimate should use the same smoothed mix.
+
+#### M7. User preset library can lose data
+
+`Presets.cpp` (`saveUserPreset`, `deleteUserPreset`, `renameUserPreset`, `loadUserPresets`).
+
+- Every plugin instance loads its own copy of the library at construction and writes its
+  in-memory list on save. Instance B saving after instance A erases A's preset. Two
+  processes writing at once also share the same `.tmp` sibling.
+- A file refused on load (newer version, > 2 MB, DOCTYPE, parse error) leaves the list
+  empty; the next save overwrites the whole file. M5/m8 protect reading, not writing.
+
+Fix: re-read the file under a `juce::InterProcessLock` before every read-modify-write;
+refuse to write (or keep a `.bak`) when the file exists but did not load.
+
+### Minor
+
+#### m11. Gain Match can boost up to +60 dB
+
+`PluginProcessor.cpp` (`jlimit(0.001f, 1000.0f, inputRms / mixedRms)`). A narrow filter on
+bright material can push noise/rumble to full scale. Cap the boost (e.g. +24 dB).
+
+#### m12. Input trim and Gain Match gain step per block (zipper noise)
+
+`buffer.applyGain(...)` uses one constant gain per block for Input (±24 dB) and for
+`gainMatchCurrent`. Use a `SmoothedValue` or `applyGainRamp(previous, current)`.
+
+#### m13. Non-parameter edits do not mark the host project dirty
+
+No call to `updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true))`. Chain
+order, locks, MIDI mappings, A/B, knob mode, skin and YOLO changes may be lost on close.
+Separately, `selectProgram`/`saveUserPreset`/`deleteUserPreset` call `updateHostDisplay()`
+with the default flags (parameter info + latency changed), which makes hosts rescan;
+send `withProgramChanged(true)` only.
+
+#### m14. Delete dialog deletes by stale index
+
+`PluginEditor.cpp` (`showDeletePresetDialog`) captures the program index when the dialog
+opens. A host program change or state load while it is open shifts the index. Capture
+the name and resolve it on confirm.
+
+#### m15. Editor preset restored by index; Save overwrites silently
+
+`getStateInformation` stores `currentProgram` as a combined index. On another machine or
+after the library changes, the session shows the wrong user preset name; the Save dialog
+suggests that name and `Presets::saveUserPreset` overwrites a same-name preset without
+confirmation. Store and restore by name; confirm overwrites.
+
+#### m16. Larger-than-prepared blocks allocate on the audio thread
+
+`dryBuffer.makeCopyOf(buffer, true)` is guarded only by a `jassert`. If a host sends more
+samples than `prepareToPlay` announced, it reallocates in `processBlock`. Process in
+chunks of the prepared size or allocate generously.
+
+#### m17. One NaN/Inf permanently silences the filter
+
+`LadderFilter.cpp` keeps NaN in `ic1eq`/`ic2eq`; Master sanitises it to silence until the
+filter is toggled. Sanitise the input or check the state per block.
+
+#### m18. Restored A/B values are not checked for NaN
+
+`setStateInformation` reads `a_*`/`b_*` without `isfinite`, and `jlimit` passes NaN, so
+`applyParameterSnapshot` can push NaN into a parameter from a corrupt session.
+
+#### m19. MIDI Learn robustness
+
+- Learns any CC on any channel, including channel-mode messages (120–127) and transport
+  reset CCs some hosts send.
+- `mapMidiCC` runs as several separate atomic writes on the audio thread while the message
+  thread clears/arms mappings; use compare-exchange on `midiLearnTarget`.
+- Mapped values go through `AsyncUpdater`: not sample-accurate, and not followed in an
+  offline bounce.
+
+#### m20. Preset/A/B apply is not atomic and has no gestures
+
+`applyPreset`/`applyParameterSnapshot` write 14 parameters one by one, so a block can run
+with half the new values (e.g. high drive with the old volume). These writes and
+Randomize's skip begin/end gestures, so hosts in touch/latch may not record them.
+
+#### m21. Unsmoothed changes
+
+Tube/Mech coefficients change once per block (`Distortion.cpp`); chain reorder switches
+instantly (`processBlock` stage loop). May match the original; a short crossfade would
+remove the clicks.
+
+#### m22. Deleting the selected preset loads the previous one
+
+`deleteUserPreset` applies the fallback preset, replacing the current sound as a side
+effect. Consider keeping the parameters and only moving the selection.
+
+---
 
 ## Habits
 
@@ -150,6 +254,10 @@ Remaining gaps, after the additions in `f3c1b2f` and `670ded7`:
    is still never executed by any test.
 3. **Preset/program activity while audio is being processed.** No test runs program
    changes, preset saves or A/B switches against a running `processBlock`.
+4. **Mix sweep continuity (M6).** No test moves Mix 0.3 → 1.0 → 0.5 and checks the output
+   ramps without a step.
+5. **Two preset-library instances (M7).** No test saves from two `Presets` objects on the
+   same file, or saves over a file that was refused on load.
 
 ---
 
