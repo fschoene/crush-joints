@@ -86,7 +86,7 @@ custom stage orders.
 | pluginval 2.0.0-beta3, VST3, strictness 10 | ✅ fuzzing, thread safety, state, automation, bus layouts, Steinberg validator |
 | pluginval 2.0.0-beta3, AU, strictness 5 and 10 | ✅ (see warning note) |
 | Reaper manual pass | ✅ automation, factory/user presets, project reload, A/B slots, master bypass |
-| MIDI Learn / knob menu in a host | ⬜ not run | offline mapping/state tests only |
+| MIDI Learn and preset browser in Reaper | ✅ tried by hand, working |
 | Logic Pro, AU | ⬜ not installed on the development machine |
 | CPU / latency / buffer sizes | ✅ see below |
 | Cross-platform build | 🟡 Windows/Linux CI jobs added | built and pluginval-tested on CI, not tested on real hardware |

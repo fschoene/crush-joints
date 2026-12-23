@@ -32,7 +32,7 @@ from the code review of December 2026.
 - [x] Resizable editor with labels, locks, readout and double-click reset.
 - [x] Offline tests, `pluginval`, `auval`, CI and release workflows.
 
-Version 1 was never released on its own. Its two open points moved to
+Version 1 only had the 0.9.0 pre-release tag. Its two open points moved to
 [After v2](#after-v2): a second DAW, and the original's filter output limiter.
 
 ## Version 2 — GUI and workflow upgrades
@@ -73,15 +73,15 @@ From the December 2026 review and the older open entries in BUGS.md.
 
 **Audio**
 
-- [ ] No old sound after Master off/on, a host reset or host bypass
+- [x] No old sound after Master off/on, a host reset or host bypass
       (N2, N3, N9), and a correct tail length (N5).
-- [ ] Gain Match that does not depend on the buffer size, is capped and does
+- [x] Gain Match that does not depend on the buffer size, is capped and does
       not step (N4, m11, m12).
 - [ ] Input gain that cannot fold the signal over, with a meter that shows the
       overload (N1).
-- [ ] Survive invalid samples and oversized blocks (m16, m17).
-- [ ] Smooth Tube, Mech and chain-order changes (m21).
-- [ ] MIDI Learn that is safe on the audio thread and works in an offline
+- [x] Survive invalid samples and oversized blocks (m16, m17).
+- [x] Smooth Tube, Mech and chain-order changes (m21).
+- [x] MIDI Learn that is safe on the audio thread and works in an offline
       render (N13, m19).
 
 **Presets and project state**
@@ -99,7 +99,8 @@ From the December 2026 review and the older open entries in BUGS.md.
 - [ ] Minimum macOS version, correct plugin category and a valid bundle ID
       (N8, N10, N11).
 - [ ] CI for feature branches and first-start help in the README (N35, N36).
-- [ ] Shared constants, no unused code, no machine-specific path (h1, h2, h5).
+- [ ] Shared constants and no machine-specific path (h1, h5). The unused
+      `Oversampler` stays for the planned oversampling mode (h2).
 
 ### Definition of done for v2
 
@@ -110,7 +111,9 @@ Reaper on macOS is the only host available, so it is the test platform for v2.
 - [ ] `pluginval` strictness 10 (VST3 and AU) and `auval` pass.
 - [ ] Reaper: load, automation, MIDI Learn, bypass, project save and reload, and
       an offline render that matches at different buffer sizes.
-- [ ] Reaper: the editor and the preset browser checked by hand.
+- [x] Reaper: MIDI Learn and the preset browser tried by hand and working
+      (before the finishing touches).
+- [ ] Reaper: a short second look at both after the finishing touches.
 - [ ] README, STATUS and ARCHITECTURE match the code.
 - [ ] Version number set for the release.
 
@@ -125,7 +128,9 @@ Work that needs another host, another system or more measurements.
 - [ ] Windows and Linux on real machines.
 - [ ] The original's filter output limiter
       ([MEASUREMENTS.md](MEASUREMENTS.md) §5).
-- [ ] Aliasing: decide on an optional oversampling mode (N7).
+- [ ] Optional oversampling, off by default (N7). Proposed as the first feature
+      after v2. The dry signal for Mix, Gain Match and bypass must be delayed to
+      match, latency must be reported, and the filter compared again.
 - [ ] Screen-reader pass.
 - [ ] Code upkeep: one table for preset attributes and parameter IDs (h4), and
       smaller editor and processor files (N37).
