@@ -17,7 +17,7 @@ using CrushJoints::kDefaultChainOrder;
 //==============================================================================
 class CrushJointsAudioProcessor : public juce::AudioProcessor,
                                    public juce::ChangeBroadcaster,
-                                   private juce::AsyncUpdater
+                                   private juce::Timer
 {
 public:
     //==============================================================================
@@ -27,11 +27,17 @@ public:
     //==============================================================================
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
+    void reset() override;
 
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
 
     using AudioProcessor::processBlock;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    /** Host bypass: the same clean bypass as Master off, including the mono
+        to stereo copy and MIDI Learn. */
+    using AudioProcessor::processBlockBypassed;
+    void processBlockBypassed(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     //==============================================================================
     struct MeterLevels
@@ -219,7 +225,44 @@ private:
     void applyPreset(const CrushJoints::Preset& preset);
     CrushJoints::Preset captureAsPreset(const juce::String& name) const;
 
-    void handleAsyncUpdate() override;
+    /** One consistent set of parameter values for a block. */
+    struct BlockParameters
+    {
+        float tube = 0.0f, mech = 0.0f, cutoff = 16000.0f, res = 0.0f;
+        float amount = 0.0f, volume = 0.0f, mix = 1.0f, inputTrim = 0.0f;
+        bool tubeOn = true, lpfOn = false, phat = false, compOn = true;
+        bool masterOn = true, gainMatch = false;
+        ChainOrder order = kDefaultChainOrder;
+    };
+
+    /** Marks a change of many parameters at once (preset, A/B, state). The
+        audio thread keeps the previous values until it is complete. */
+    struct ScopedBulkChange
+    {
+        explicit ScopedBulkChange(CrushJointsAudioProcessor& p) : owner(p)
+        {
+            owner.bulkChangesActive.fetch_add(1);
+        }
+
+        ~ScopedBulkChange()
+        {
+            owner.bulkChangeCount.fetch_add(1);
+            owner.bulkChangesActive.fetch_sub(1);
+        }
+
+        CrushJointsAudioProcessor& owner;
+        JUCE_DECLARE_NON_COPYABLE(ScopedBulkChange)
+    };
+
+    BlockParameters readParameters() const noexcept;
+    void refreshBlockParameters() noexcept;
+    void process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool hostBypass);
+    void processActiveChunk(juce::AudioBuffer<float>& buffer);
+    void applyGainMatch(juce::AudioBuffer<float>& buffer, juce::AudioBuffer<float>* dry);
+    void updateGainMatchTarget() noexcept;
+    void resetDsp() noexcept;
+
+    void timerCallback() override;
     void updateMeterLevels(float inputBlockPeak, float outputBlockPeak, int numSamples);
     void handleMidiCC(int controller, float value);
     void mapMidiCC(int parameterIndex, int controller);
@@ -251,7 +294,9 @@ private:
     std::atomic<bool> outputClipped { false };
     double meterSampleRate = 44100.0;
 
-    // MIDI learn. The audio thread only touches atomics and the async updater.
+    // MIDI learn. The audio thread applies mapped values itself and leaves a
+    // flag; the timer tells the host and the editor from the message thread.
+    juce::SpinLock midiMappingLock;
     std::array<std::atomic<int>, kNumParameters> midiCCForParameter {};
     std::array<std::atomic<int>, 128> midiParameterForCC {};
     std::array<std::atomic<float>, kNumParameters> midiValue {};
@@ -267,7 +312,17 @@ private:
     std::atomic<int> inputScopeWrite { 0 };
     std::atomic<float> compressorGainReductionDb { 0.0f };
 
+    // Gain Match: running mean squares, updated in fixed steps so the result
+    // does not depend on the host's buffer size.
     float gainMatchCurrent = 1.0f;
+    float gainMatchStep = 0.0f;
+    float gainMatchInputPower = 0.0f;
+    float gainMatchOutputPower = 0.0f;
+    float gainMatchAveraging = 0.0f;
+    float gainMatchAttack = 0.0f;
+    float gainMatchRelease = 0.0f;
+    int gainMatchCounter = 0;
+    bool gainMatchWasOn = false;
     std::atomic<float> gainMatchDb { 0.0f };
     std::atomic<std::uint32_t> chainOrderBits { encodeChainOrder(kDefaultChainOrder) };
 
@@ -277,8 +332,24 @@ private:
     CrushJoints::Compressor compressor;
     CrushJoints::Master master;
 
-    // Pre-allocated buffer holding the pre-effects signal for dry/wet mixing.
+    // Pre-allocated buffers: the raw input, and the pre-effects signal for
+    // dry/wet mixing.
+    juce::AudioBuffer<float> rawBuffer;
     juce::AudioBuffer<float> dryBuffer;
+
+    BlockParameters blockParameters;
+    std::atomic<int> bulkChangesActive { 0 };
+    std::atomic<std::uint32_t> bulkChangeCount { 0 };
+
+    // False until the first block after prepare/reset, which starts at the
+    // current settings instead of fading to them.
+    bool hasProcessed = false;
+    ChainOrder activeOrder = kDefaultChainOrder;
+    int orderFadeSamples = 1;
+    int orderFadeRemaining = 0;   // > 0 fading out, < 0 fading in
+    juce::SmoothedValue<float> bypassFade;   // 0 = bypassed, 1 = active
+    juce::SmoothedValue<float> inputGain;
+    float chunkInputPeak = 0.0f;
 
     // Preset manager
     CrushJoints::Presets presets;

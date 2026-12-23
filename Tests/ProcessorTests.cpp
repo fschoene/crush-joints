@@ -11,6 +11,9 @@
 
 #include <iostream>
 #include <cstdlib>
+#include <functional>
+#include <limits>
+#include <vector>
 
 namespace
 {
@@ -1657,6 +1660,294 @@ namespace
         browser.showBank(0);
         check(browser.getNumVisibleResults() == 1, "refreshed entries update the Favourites bank");
     }
+
+    //==========================================================================
+    // Real-time behaviour around bypass, resets, block sizes and MIDI.
+    using Generator = std::function<float(int)>;
+
+    /** Runs a mono generator through the processor and returns the left (or
+        chosen) channel. */
+    std::vector<float> stream(CrushJointsAudioProcessor& processor, int numSamples, int blockSize,
+                              const Generator& generate, int channel = 0,
+                              bool hostBypass = false)
+    {
+        std::vector<float> output;
+        output.reserve(static_cast<size_t>(numSamples));
+        juce::MidiBuffer midi;
+
+        for (int start = 0; start < numSamples; start += blockSize)
+        {
+            const int length = juce::jmin(blockSize, numSamples - start);
+            juce::AudioBuffer<float> block(2, length);
+            block.clear();
+
+            for (int ch = 0; ch < processor.getTotalNumInputChannels(); ++ch)
+                for (int i = 0; i < length; ++i)
+                    block.setSample(ch, i, generate(start + i));
+
+            if (hostBypass)
+                processor.processBlockBypassed(block, midi);
+            else
+                processor.processBlock(block, midi);
+
+            for (int i = 0; i < length; ++i)
+                output.push_back(block.getSample(channel, i));
+        }
+
+        return output;
+    }
+
+    Generator sine(float frequency, float amplitude, double sampleRate = 48000.0)
+    {
+        return [=](int i)
+        {
+            return amplitude * static_cast<float>(std::sin(
+                juce::MathConstants<double>::twoPi * frequency * i / sampleRate));
+        };
+    }
+
+    float peakOf(const std::vector<float>& samples, size_t from = 0)
+    {
+        float peak = 0.0f;
+
+        for (size_t i = from; i < samples.size(); ++i)
+            peak = juce::jmax(peak, std::abs(samples[i]));
+
+        return peak;
+    }
+
+    float rmsOf(const std::vector<float>& samples, size_t from = 0)
+    {
+        double sum = 0.0;
+
+        for (size_t i = from; i < samples.size(); ++i)
+            sum += static_cast<double>(samples[i]) * samples[i];
+
+        return static_cast<float>(std::sqrt(sum / static_cast<double>(samples.size() - from)));
+    }
+
+    float largestStep(const std::vector<float>& samples)
+    {
+        float step = 0.0f;
+
+        for (size_t i = 1; i < samples.size(); ++i)
+            step = juce::jmax(step, std::abs(samples[i] - samples[i - 1]));
+
+        return step;
+    }
+
+    void testBypassAndReset()
+    {
+        const Generator silence = [](int) { return 0.0f; };
+
+        auto makeRinging = [](CrushJointsAudioProcessor& processor)
+        {
+            processor.prepareToPlay(48000.0, 480);
+            setValue(processor, "lpf_on", 1.0f);
+            setValue(processor, "cutoff", 120.0f);
+            setValue(processor, "res", 1.0f);
+            stream(processor, 48000, 480, sine(120.0f, 0.3f));
+        };
+
+        {
+            CrushJointsAudioProcessor processor;
+            makeRinging(processor);
+            setValue(processor, "master_on", 0.0f);
+            const auto bypassed = stream(processor, 9600, 480, sine(120.0f, 0.3f));
+            checkClose(bypassed.back(), sine(120.0f, 0.3f)(9599), 1.0e-6f,
+                       "Master off passes the input unchanged");
+            stream(processor, 9600, 480, silence);
+            setValue(processor, "master_on", 1.0f);
+            check(peakOf(stream(processor, 9600, 480, silence)) < 1.0e-6f,
+                  "Master on does not release old filter sound");
+        }
+
+        {
+            CrushJointsAudioProcessor processor;
+            makeRinging(processor);
+            processor.reset();
+            check(peakOf(stream(processor, 9600, 480, silence)) < 1.0e-6f,
+                  "a host reset clears the filter");
+        }
+
+        // Switching Master must not click: Volume -20 dB against a steady level.
+        {
+            CrushJointsAudioProcessor processor;
+            processor.prepareToPlay(48000.0, 480);
+            setValue(processor, "comp_on", 0.0f);
+            setValue(processor, "volume", -20.0f);
+            const Generator steady = [](int) { return 0.5f; };
+            auto output = stream(processor, 4800, 480, steady);
+
+            for (const float on : { 0.0f, 1.0f, 0.0f })
+            {
+                setValue(processor, "master_on", on);
+                const auto next = stream(processor, 4800, 480, steady);
+                output.insert(output.end(), next.begin(), next.end());
+            }
+
+            check(largestStep(output) < 0.005f, "Master on/off fades instead of clicking");
+        }
+
+        // Host bypass on a mono-to-stereo track keeps both channels.
+        {
+            CrushJointsAudioProcessor processor;
+            juce::AudioProcessor::BusesLayout layout;
+            layout.inputBuses.add(juce::AudioChannelSet::mono());
+            layout.outputBuses.add(juce::AudioChannelSet::stereo());
+            check(processor.setBusesLayout(layout), "mono to stereo is accepted");
+            processor.prepareToPlay(48000.0, 480);
+            const auto right = stream(processor, 9600, 480, sine(440.0f, 0.5f), 1, true);
+            checkClose(peakOf(right, 4800), 0.5f, 0.01f, "host bypass keeps the right channel");
+        }
+
+        CrushJointsAudioProcessor processor;
+        check(processor.getTailLengthSeconds() >= 0.19, "the filter tail is reported");
+    }
+
+    void testBlockSizeIndependence()
+    {
+        // Gain Match: the same result for every buffer size.
+        std::vector<float> reference;
+
+        for (const int blockSize : { 32, 100, 512, 2048 })
+        {
+            CrushJointsAudioProcessor processor;
+            processor.prepareToPlay(48000.0, blockSize);
+            setValue(processor, "comp_on", 0.0f);
+            setValue(processor, "lpf_on", 1.0f);
+            setValue(processor, "cutoff", 120.0f);
+            setValue(processor, "res", 0.5f);
+            setValue(processor, "gain_match", 1.0f);
+            const auto output = stream(processor, 96000, blockSize, sine(50.0f, 0.3f));
+            const auto rms = rmsOf(output, 48000);
+            checkClose(juce::Decibels::gainToDecibels(rms / (0.3f / std::sqrt(2.0f))), 0.0f, 0.3f,
+                       "gain match reaches the input level at block size " + juce::String(blockSize));
+
+            if (reference.empty())
+                reference = output;
+
+            float difference = 0.0f;
+            for (size_t i = 0; i < output.size(); ++i)
+                difference = juce::jmax(difference, std::abs(output[i] - reference[i]));
+
+            check(difference < 1.0e-4f, "gain match does not depend on block size "
+                                            + juce::String(blockSize) + " (difference "
+                                            + juce::String(difference) + ")");
+        }
+
+        // The boost is capped at +24 dB.
+        {
+            CrushJointsAudioProcessor processor;
+            processor.prepareToPlay(48000.0, 480);
+            setValue(processor, "comp_on", 0.0f);
+            setValue(processor, "lpf_on", 1.0f);
+            setValue(processor, "cutoff", 80.0f);
+            setValue(processor, "gain_match", 1.0f);
+            stream(processor, 192000, 480, sine(12000.0f, 0.5f));
+            checkClose(processor.getGainMatchDb(), 24.0f, 0.1f, "gain match boost is capped");
+        }
+
+        // Input gain ramps.
+        {
+            CrushJointsAudioProcessor processor;
+            processor.prepareToPlay(48000.0, 480);
+            setValue(processor, "comp_on", 0.0f);
+            setValue(processor, "tube_on", 0.0f);
+            const Generator steady = [](int) { return 0.1f; };
+            auto output = stream(processor, 4800, 480, steady);
+            setValue(processor, "input_trim", 12.0f);
+            const auto next = stream(processor, 4800, 480, steady);
+            output.insert(output.end(), next.begin(), next.end());
+            check(largestStep(output) < 0.005f, "Input gain ramps instead of stepping");
+        }
+
+        // A chain-order change and a drive jump must not click.
+        {
+            CrushJointsAudioProcessor processor;
+            processor.prepareToPlay(48000.0, 480);
+            setValue(processor, "comp_on", 0.0f);
+            setValue(processor, "mech", 1.0f);
+            const Generator steady = [](int) { return 0.2f; };
+            auto output = stream(processor, 4800, 480, steady);
+            processor.setChainOrder({ Stage::tube, Stage::compressor, Stage::filter, Stage::mech });
+            auto next = stream(processor, 4800, 480, steady);
+            output.insert(output.end(), next.begin(), next.end());
+            setValue(processor, "tube", 1.0f);
+            next = stream(processor, 4800, 480, steady);
+            output.insert(output.end(), next.begin(), next.end());
+            check(largestStep(output) < 0.03f, "chain order and drive changes ramp (step "
+                                                   + juce::String(largestStep(output)) + ")");
+        }
+
+        // Blocks larger than announced are processed completely.
+        {
+            CrushJointsAudioProcessor small, large;
+            small.prepareToPlay(48000.0, 128);
+            large.prepareToPlay(48000.0, 4096);
+
+            for (auto* processor : { &small, &large })
+            {
+                setValue(*processor, "tube", 0.5f);
+                setValue(*processor, "mix", 0.5f);
+            }
+
+            const auto a = stream(small, 8192, 4096, sine(440.0f, 0.5f));
+            const auto b = stream(large, 8192, 4096, sine(440.0f, 0.5f));
+            float difference = 0.0f;
+            for (size_t i = 0; i < a.size(); ++i)
+                difference = juce::jmax(difference, std::abs(a[i] - b[i]));
+            check(difference < 1.0e-5f, "blocks larger than prepared are handled");
+        }
+
+        // One broken sample must not silence the filter.
+        {
+            CrushJointsAudioProcessor processor;
+            processor.prepareToPlay(48000.0, 480);
+            setValue(processor, "lpf_on", 1.0f);
+            stream(processor, 480, 480, [](int i)
+            {
+                return i == 10 ? std::numeric_limits<float>::quiet_NaN()
+                               : (i == 20 ? std::numeric_limits<float>::infinity() : 0.1f);
+            });
+            check(peakOf(stream(processor, 9600, 480, sine(440.0f, 0.3f)), 4800) > 0.25f,
+                  "the filter recovers from NaN and infinity");
+        }
+    }
+
+    void testMidiControl()
+    {
+        CrushJointsAudioProcessor processor;
+        processor.prepareToPlay(48000.0, 480);
+
+        auto sendController = [&processor](int controller, int value)
+        {
+            juce::AudioBuffer<float> audio(2, 480);
+            audio.clear();
+            juce::MidiBuffer midi;
+            midi.addEvent(juce::MidiMessage::controllerEvent(1, controller, value), 0);
+            processor.processBlock(audio, midi);
+        };
+
+        processor.startMidiLearn("mix");
+        sendController(123, 0);
+        check(processor.getMidiLearnTarget() >= 0 && processor.getMidiCCForParameter("mix") == -1,
+              "All Notes Off is not learned");
+
+        sendController(20, 127);
+        check(processor.getMidiCCForParameter("mix") == 20, "a normal controller is learned");
+
+        // No message loop runs here, as in an offline render.
+        sendController(20, 0);
+        checkClose(getValue(processor, "mix"), 0.0f, 1.0e-6f,
+                   "a mapped controller acts within the audio block");
+
+        processor.startMidiLearn("master_on");
+        sendController(21, 0);
+        checkClose(getValue(processor, "master_on"), 0.0f, 0.0f, "a controller switches Master off");
+        sendController(21, 127);
+        checkClose(getValue(processor, "master_on"), 1.0f, 0.0f, "and on again");
+    }
 }
 
 int main()
@@ -1684,6 +1975,9 @@ int main()
     testSharedPresetLibrary();
     testFavouritesFromProcessor();
     testPresetBrowser();
+    testBypassAndReset();
+    testBlockSizeIndependence();
+    testMidiControl();
 
     if (failures == 0)
     {

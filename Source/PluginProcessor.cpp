@@ -17,6 +17,26 @@ namespace
         return parameter->getIndex() != 0;
     }
 
+    // Bypass, chain-order and input-gain changes ramp instead of clicking.
+    constexpr double kBypassFadeSeconds = 0.005;
+    constexpr double kOrderFadeSeconds = 0.005;
+    constexpr double kInputGainRampSeconds = 0.010;
+
+    // Gain Match detector. It averages both signals over the same window and
+    // updates the gain every kGainMatchHop samples.
+    constexpr int kGainMatchHop = 32;
+    constexpr double kGainMatchWindowSeconds = 0.050;
+    constexpr double kGainMatchAttackSeconds = 0.020;
+    constexpr double kGainMatchReleaseSeconds = 0.300;
+    constexpr float kGainMatchMinGain = 0.001f;    // -60 dB
+    constexpr float kGainMatchMaxGain = 15.849f;   // +24 dB
+
+    // Far above any real signal; keeps the DSP finite for broken input.
+    constexpr float kMaxInputMagnitude = 1000.0f;
+
+    // Controllers 120 to 127 are channel mode messages, not knobs.
+    constexpr int kNumMappableControllers = 120;
+
     constexpr int kLegacyParameterHint = 1;
     constexpr int kV2ParameterHint = 2;
 
@@ -189,10 +209,13 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
 
     for (auto& pending : midiPending)
         pending.store(false);
+
+    startTimerHz(30);
 }
 
 CrushJointsAudioProcessor::~CrushJointsAudioProcessor()
 {
+    stopTimer();
 }
 
 //==============================================================================
@@ -218,7 +241,9 @@ bool CrushJointsAudioProcessor::isMidiEffect() const
 
 double CrushJointsAudioProcessor::getTailLengthSeconds() const
 {
-    return 0.0;
+    // The longest ring of the filter (80 Hz, full resonance) needs about
+    // 190 ms to fall by 60 dB.
+    return 0.25;
 }
 
 bool CrushJointsAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -254,16 +279,29 @@ void CrushJointsAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     compressor.prepareToPlay(sampleRate, samplesPerBlock, numChannels);
     master.prepareToPlay(sampleRate, samplesPerBlock, numChannels);
 
-    dryBuffer.setSize(numChannels, samplesPerBlock, false, false, true);
-    dryBuffer.clear();
+    const int bufferSize = juce::jmax(kGainMatchHop, samplesPerBlock);
+    rawBuffer.setSize(numChannels, bufferSize, false, false, true);
+    dryBuffer.setSize(numChannels, bufferSize, false, false, true);
+
+    bypassFade.reset(sampleRate, kBypassFadeSeconds);
+    inputGain.reset(sampleRate, kInputGainRampSeconds);
+    orderFadeSamples = juce::jmax(1, juce::roundToInt(sampleRate * kOrderFadeSeconds));
+
+    const auto coefficient = [sampleRate](double samples, double seconds)
+    {
+        return static_cast<float>(1.0 - std::exp(-samples / (sampleRate * seconds)));
+    };
+
+    gainMatchAveraging = coefficient(1.0, kGainMatchWindowSeconds);
+    gainMatchAttack = coefficient(kGainMatchHop, kGainMatchAttackSeconds);
+    gainMatchRelease = coefficient(kGainMatchHop, kGainMatchReleaseSeconds);
 
     meterSampleRate = sampleRate;
     inputPeak.store(0.0f);
     outputPeak.store(0.0f);
     inputClipped.store(false);
     outputClipped.store(false);
-    gainMatchCurrent = 1.0f;
-    gainMatchDb.store(0.0f);
+    resetDsp();
 
     // No oversampling in the current signal path, so the plugin reports no
     // added latency.
@@ -272,54 +310,116 @@ void CrushJointsAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
 
 void CrushJointsAudioProcessor::releaseResources()
 {
+    resetDsp();
+}
+
+void CrushJointsAudioProcessor::reset()
+{
+    resetDsp();
+}
+
+void CrushJointsAudioProcessor::resetDsp() noexcept
+{
     distortion.reset();
     filter.reset();
     compressor.reset();
     master.reset();
+    rawBuffer.clear();
     dryBuffer.clear();
+
+    gainMatchCurrent = 1.0f;
+    gainMatchStep = 0.0f;
+    gainMatchInputPower = 0.0f;
+    gainMatchOutputPower = 0.0f;
+    gainMatchCounter = 0;
+    gainMatchWasOn = false;
+    gainMatchDb.store(0.0f);
+
+    orderFadeRemaining = 0;
+    hasProcessed = false;
 }
 
 //==============================================================================
+CrushJointsAudioProcessor::BlockParameters CrushJointsAudioProcessor::readParameters() const noexcept
+{
+    BlockParameters p;
+    p.tube = tubeParam->get();
+    p.mech = mechParam->get();
+    p.tubeOn = isOn(tubeOnParam);
+    p.cutoff = cutoffParam->get();
+    p.res = resParam->get();
+    p.lpfOn = isOn(lpfOnParam);
+    p.amount = amountParam->get();
+    p.phat = isOn(phatParam);
+    p.compOn = isOn(compOnParam);
+    p.volume = volumeParam->get();
+    p.mix = mixParam->get();
+    p.masterOn = isOn(masterOnParam);
+    p.inputTrim = inputTrimParam->get();
+    p.gainMatch = isOn(gainMatchParam);
+    p.order = getChainOrder();
+    return p;
+}
+
+void CrushJointsAudioProcessor::refreshBlockParameters() noexcept
+{
+    // A preset writes 14 parameters one by one. Never process a block with
+    // half of them changed (for example high drive with the old volume).
+    const auto countBefore = bulkChangeCount.load();
+    const bool activeBefore = bulkChangesActive.load() > 0;
+    const auto fresh = readParameters();
+    const bool consistent = ! activeBefore
+                            && bulkChangesActive.load() == 0
+                            && bulkChangeCount.load() == countBefore;
+
+    if (consistent || ! hasProcessed)
+        blockParameters = fresh;
+}
+
 void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+{
+    process(buffer, midiMessages, false);
+}
+
+void CrushJointsAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+{
+    process(buffer, midiMessages, true);
+}
+
+void CrushJointsAudioProcessor::process(juce::AudioBuffer<float>& buffer,
+                                        juce::MidiBuffer& midiMessages,
+                                        bool hostBypass)
 {
     juce::ScopedNoDenormals noDenormals;
 
-    const int numInputChannels = getTotalNumInputChannels();
-    const int numOutputChannels = getTotalNumOutputChannels();
     const int numSamples = buffer.getNumSamples();
+    const int numChannels = buffer.getNumChannels();
 
     // A mono track feeding a stereo output needs the mono signal in both
     // channels before the dry capture and the DSP chain.
-    if (numInputChannels == 1
-        && numOutputChannels == 2
-        && buffer.getNumChannels() >= 2)
-    {
+    if (getTotalNumInputChannels() == 1 && getTotalNumOutputChannels() == 2 && numChannels >= 2)
         buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
-    }
 
     // Feed the Gain activity display with the raw input, even while the
     // plugin is bypassed. The editor reads the ring buffer at 30 Hz.
     {
         const int scopeStep = juce::jmax(1, numSamples / 32);
         int write = inputScopeWrite.load(std::memory_order_relaxed);
-        const int channels = juce::jmax(1, buffer.getNumChannels());
 
         for (int i = 0; i < numSamples; i += scopeStep)
         {
             float mono = 0.0f;
 
-            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            for (int ch = 0; ch < numChannels; ++ch)
                 mono += buffer.getSample(ch, i);
 
             inputScope[static_cast<size_t>(write)].store(
-                mono / static_cast<float>(channels), std::memory_order_relaxed);
+                mono / static_cast<float>(juce::jmax(1, numChannels)), std::memory_order_relaxed);
             write = (write + 1) % kInputScopeSize;
         }
 
         inputScopeWrite.store(write, std::memory_order_relaxed);
     }
-
-    const bool masterIsOn = isOn(masterOnParam);
 
     // MIDI learn and mapped controllers still work while the plugin is
     // bypassed, so a CC mapped to Master On can turn it back on.
@@ -332,61 +432,116 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
                          static_cast<float>(message.getControllerValue()) / 127.0f);
     }
 
-    // Master off now bypasses at the very start: no trim, no effects, no
-    // volume, no clipping.
-    if (! masterIsOn)
+    refreshBlockParameters();
+
+    if (numSamples == 0 || numChannels == 0)
+        return;
+
+    const bool active = blockParameters.masterOn && ! hostBypass;
+
+    // Coming back from bypass starts clean: no old filter ringing, envelope
+    // or Gain Match level.
+    if (active && hasProcessed && bypassFade.getCurrentValue() <= 0.0f)
     {
-        float peak = 0.0f;
+        resetDsp();
+        bypassFade.setCurrentAndTargetValue(0.0f);
+        activeOrder = blockParameters.order;
+        inputGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(blockParameters.inputTrim));
+        hasProcessed = true;
+    }
 
-        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-            peak = juce::jmax(peak, buffer.getMagnitude(ch, 0, numSamples));
+    if (! hasProcessed)
+    {
+        bypassFade.setCurrentAndTargetValue(active ? 1.0f : 0.0f);
+        activeOrder = blockParameters.order;
+        inputGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(blockParameters.inputTrim));
+        hasProcessed = true;
+    }
 
+    bypassFade.setTargetValue(active ? 1.0f : 0.0f);
+
+    // Bypassed: no trim, no effects, no volume, no clipping.
+    if (! active && ! bypassFade.isSmoothing())
+    {
+        const float peak = buffer.getMagnitude(0, numSamples);
         compressorGainReductionDb.store(0.0f);
+        gainMatchDb.store(0.0f);
         updateMeterLevels(peak, peak, numSamples);
         return;
     }
 
-    // Measure the raw input before Input gain so Gain Match can hold the
-    // output at the original input level while Input drives the effects.
-    float inputBlockPeak = 0.0f;
-    double inputSumSquares = 0.0;
+    chunkInputPeak = 0.0f;
 
-    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+    // Work in chunks that fit the prepared buffers, and split where a
+    // chain-order fade turns around.
+    const int maxChunk = juce::jmin(rawBuffer.getNumSamples(), dryBuffer.getNumSamples());
+    jassert(maxChunk > 0 && numChannels <= rawBuffer.getNumChannels());
+
+    if (maxChunk <= 0 || numChannels > rawBuffer.getNumChannels())
+        return;
+
+    for (int start = 0; start < numSamples;)
     {
-        inputBlockPeak = juce::jmax(inputBlockPeak, buffer.getMagnitude(ch, 0, numSamples));
+        if (orderFadeRemaining == 0 && blockParameters.order != activeOrder)
+            orderFadeRemaining = orderFadeSamples;
 
-        const auto* samples = buffer.getReadPointer(ch);
-        for (int i = 0; i < numSamples; ++i)
-            inputSumSquares += static_cast<double>(samples[i]) * samples[i];
+        int length = juce::jmin(maxChunk, numSamples - start);
+
+        if (orderFadeRemaining != 0)
+            length = juce::jmin(length, std::abs(orderFadeRemaining));
+
+        juce::AudioBuffer<float> chunk(buffer.getArrayOfWritePointers(), numChannels, start, length);
+        processActiveChunk(chunk);
+        start += length;
     }
 
-    const float inputRms = buffer.getNumChannels() > 0 && numSamples > 0
-                               ? static_cast<float>(std::sqrt(
-                                     inputSumSquares / (buffer.getNumChannels() * numSamples)))
-                               : 0.0f;
+    compressorGainReductionDb.store(compressor.getGainReductionDb());
+    gainMatchDb.store(juce::Decibels::gainToDecibels(gainMatchCurrent, -60.0f));
+    updateMeterLevels(chunkInputPeak, buffer.getMagnitude(0, numSamples), numSamples);
+}
+
+void CrushJointsAudioProcessor::processActiveChunk(juce::AudioBuffer<float>& buffer)
+{
+    const auto& p = blockParameters;
+    const int numSamples = buffer.getNumSamples();
+    const int numChannels = buffer.getNumChannels();
+
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        auto* samples = buffer.getWritePointer(ch);
+
+        // One NaN from another plugin would otherwise stay in the filter.
+        for (int i = 0; i < numSamples; ++i)
+            samples[i] = std::isfinite(samples[i])
+                             ? juce::jlimit(-kMaxInputMagnitude, kMaxInputMagnitude, samples[i])
+                             : 0.0f;
+
+        // Gain Match measures the raw input, and bypass fades to it.
+        rawBuffer.copyFrom(ch, 0, samples, numSamples);
+    }
+
+    chunkInputPeak = juce::jmax(chunkInputPeak, buffer.getMagnitude(0, numSamples));
 
     // Input gain is global: both the wet chain and the dry side of Mix see it.
-    buffer.applyGain(juce::Decibels::decibelsToGain(inputTrimParam->get()));
+    inputGain.setTargetValue(juce::Decibels::decibelsToGain(p.inputTrim));
+    inputGain.applyGain(buffer, numSamples);
 
     // Push the current parameter values into the DSP modules.
-    distortion.setTubeAmount(tubeParam->get());
-    distortion.setMechAmount(mechParam->get());
-    distortion.setTubeOn(isOn(tubeOnParam));
+    distortion.setTubeAmount(p.tube);
+    distortion.setMechAmount(p.mech);
+    distortion.setTubeOn(p.tubeOn);
 
-    filter.setCutoff(cutoffParam->get());
-    filter.setResonance(resParam->get());
-    filter.setFilterOn(isOn(lpfOnParam));
+    filter.setCutoff(p.cutoff);
+    filter.setResonance(p.res);
+    filter.setFilterOn(p.lpfOn);
 
-    compressor.setAmount(amountParam->get());
-    compressor.setPhatMode(isOn(phatParam));
-    compressor.setCompressorOn(isOn(compOnParam));
-
-    const bool gainMatch = isOn(gainMatchParam);
-    const float mix = mixParam->get();
+    compressor.setAmount(p.amount);
+    compressor.setPhatMode(p.phat);
+    compressor.setCompressorOn(p.compOn);
 
     // Gain Match owns the output level; Master Volume is ignored while it is on.
-    master.setVolume(gainMatch ? 0.0f : volumeParam->get());
-    master.setMix(mix);
+    master.setVolume(p.gainMatch ? 0.0f : p.volume);
+    master.setMix(p.mix);
     master.setMasterOn(true);
 
     // Master needs the dry signal while the mix target is below fully wet
@@ -395,102 +550,156 @@ void CrushJointsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     const bool needsDrySignal = master.needsDryBuffer();
 
     if (needsDrySignal)
-    {
-        jassert(buffer.getNumSamples() <= dryBuffer.getNumSamples());
-        jassert(buffer.getNumChannels() <= dryBuffer.getNumChannels());
-        dryBuffer.makeCopyOf(buffer, true);
-    }
+        for (int ch = 0; ch < numChannels; ++ch)
+            dryBuffer.copyFrom(ch, 0, buffer, ch, 0, numSamples);
 
     // Reorderable stages, then the fixed Master stage.
-    for (const auto stage : getChainOrder())
+    for (const auto stage : activeOrder)
     {
         switch (stage)
         {
-            case Stage::mech:
-                distortion.processMech(buffer);
-                break;
-
-            case Stage::filter:
-                filter.processBlock(buffer);
-                break;
-
-            case Stage::tube:
-                distortion.processTube(buffer);
-                break;
-
-            case Stage::compressor:
-                compressor.processBlock(buffer);
-                break;
+            case Stage::mech:       distortion.processMech(buffer); break;
+            case Stage::filter:     filter.processBlock(buffer); break;
+            case Stage::tube:       distortion.processTube(buffer); break;
+            case Stage::compressor: compressor.processBlock(buffer); break;
         }
     }
 
-    // Gain Match compares the trimmed input with the mixed (dry/wet) signal,
-    // then applies the correction to both branches before Master.
+    auto* dry = needsDrySignal ? &dryBuffer : nullptr;
+    applyGainMatch(buffer, dry);
+    master.processBlock(buffer, dry);
+
+    // A new chain order takes over at a short dip to silence.
+    if (orderFadeRemaining != 0)
     {
-        double mixedSumSquares = 0.0;
-
-        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+        const auto level = [this](int remaining)
         {
-            const auto* wet = buffer.getReadPointer(ch);
-            const auto* dry = needsDrySignal ? dryBuffer.getReadPointer(ch) : nullptr;
+            const float position = static_cast<float>(std::abs(remaining))
+                                   / static_cast<float>(orderFadeSamples);
+            return remaining > 0 ? position : 1.0f - position;
+        };
 
-            for (int i = 0; i < numSamples; ++i)
+        const bool fadingOut = orderFadeRemaining > 0;
+        const float from = level(orderFadeRemaining);
+        orderFadeRemaining += fadingOut ? -numSamples : numSamples;
+        const float to = orderFadeRemaining != 0 ? level(orderFadeRemaining)
+                                                 : (fadingOut ? 0.0f : 1.0f);
+        buffer.applyGainRamp(0, numSamples, from, to);
+
+        if (fadingOut && orderFadeRemaining == 0)
+        {
+            activeOrder = p.order;
+            orderFadeRemaining = -orderFadeSamples;
+        }
+    }
+
+    if (bypassFade.isSmoothing())
+    {
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float wet = bypassFade.getNextValue();
+
+            for (int ch = 0; ch < numChannels; ++ch)
             {
-                float mixed = wet[i] * mix;
-
-                if (dry != nullptr)
-                    mixed += dry[i] * (1.0f - mix);
-
-                mixedSumSquares += static_cast<double>(mixed) * mixed;
+                auto* samples = buffer.getWritePointer(ch);
+                samples[i] = samples[i] * wet + rawBuffer.getSample(ch, i) * (1.0f - wet);
             }
         }
+    }
+    else if (bypassFade.getCurrentValue() <= 0.0f)
+    {
+        for (int ch = 0; ch < numChannels; ++ch)
+            buffer.copyFrom(ch, 0, rawBuffer, ch, 0, numSamples);
+    }
+}
 
-        const float mixedRms = buffer.getNumChannels() > 0 && numSamples > 0
-                                   ? static_cast<float>(std::sqrt(
-                                         mixedSumSquares / (buffer.getNumChannels() * numSamples)))
-                                   : 0.0f;
+void CrushJointsAudioProcessor::applyGainMatch(juce::AudioBuffer<float>& buffer,
+                                               juce::AudioBuffer<float>* dry)
+{
+    const bool enabled = blockParameters.gainMatch;
 
-        const float blockSeconds = numSamples > 0 && meterSampleRate > 0.0
-                                       ? static_cast<float>(numSamples / meterSampleRate)
-                                       : 0.0f;
-
-        if (! gainMatch)
-        {
-            // Release smoothly to unity when the switch is turned off.
-            const float release = 1.0f - std::exp(-blockSeconds / 0.30f);
-            gainMatchCurrent += (1.0f - gainMatchCurrent) * release;
-
-            if (std::abs(gainMatchCurrent - 1.0f) < 1.0e-5f)
-                gainMatchCurrent = 1.0f;
-        }
-        else if (inputRms > 1.0e-5f && mixedRms > 1.0e-6f)
-        {
-            const float target = juce::jlimit(0.001f, 1000.0f, inputRms / mixedRms);
-
-            // Reduce quickly to catch transients, release slowly to avoid
-            // pumping. Hold the last gain while the input is silent.
-            const float time = target < gainMatchCurrent ? 0.020f : 0.30f;
-            const float smoothing = 1.0f - std::exp(-blockSeconds / time);
-            gainMatchCurrent += (target - gainMatchCurrent) * smoothing;
-        }
-
-        buffer.applyGain(gainMatchCurrent);
-
-        if (needsDrySignal)
-            dryBuffer.applyGain(gainMatchCurrent);
-
-        gainMatchDb.store(juce::Decibels::gainToDecibels(gainMatchCurrent, -60.0f));
+    if (enabled && ! gainMatchWasOn)
+    {
+        gainMatchInputPower = 0.0f;
+        gainMatchOutputPower = 0.0f;
     }
 
-    master.processBlock(buffer, needsDrySignal ? &dryBuffer : nullptr);
+    gainMatchWasOn = enabled;
 
-    compressorGainReductionDb.store(compressor.getGainReductionDb());
+    if (! enabled && juce::exactlyEqual(gainMatchCurrent, 1.0f) && juce::exactlyEqual(gainMatchStep, 0.0f))
+        return;
 
-    float outputBlockPeak = 0.0f;
-    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-        outputBlockPeak = juce::jmax(outputBlockPeak, buffer.getMagnitude(ch, 0, numSamples));
+    // Compares the raw input (before Input gain) with the mixed dry/wet
+    // signal and applies the correction to both branches before Master.
+    const float mix = blockParameters.mix;
+    const int numSamples = buffer.getNumSamples();
+    const int numChannels = buffer.getNumChannels();
+    const float perChannel = 1.0f / static_cast<float>(numChannels);
 
-    updateMeterLevels(inputBlockPeak, outputBlockPeak, numSamples);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float inputPower = 0.0f;
+        float outputPower = 0.0f;
+
+        for (int ch = 0; ch < numChannels; ++ch)
+        {
+            const float raw = rawBuffer.getSample(ch, i);
+            float mixed = buffer.getSample(ch, i);
+
+            if (dry != nullptr)
+                mixed = mixed * mix + dry->getSample(ch, i) * (1.0f - mix);
+
+            inputPower += raw * raw;
+            outputPower += mixed * mixed;
+        }
+
+        gainMatchInputPower += (inputPower * perChannel - gainMatchInputPower) * gainMatchAveraging;
+        gainMatchOutputPower += (outputPower * perChannel - gainMatchOutputPower) * gainMatchAveraging;
+
+        if (++gainMatchCounter >= kGainMatchHop)
+        {
+            gainMatchCounter = 0;
+            updateGainMatchTarget();
+        }
+
+        gainMatchCurrent += gainMatchStep;
+
+        for (int ch = 0; ch < numChannels; ++ch)
+        {
+            buffer.getWritePointer(ch)[i] *= gainMatchCurrent;
+
+            if (dry != nullptr)
+                dry->getWritePointer(ch)[i] *= gainMatchCurrent;
+        }
+    }
+}
+
+void CrushJointsAudioProcessor::updateGainMatchTarget() noexcept
+{
+    float next = gainMatchCurrent;
+
+    if (! blockParameters.gainMatch)
+    {
+        // Release smoothly to unity when the switch is turned off.
+        next += (1.0f - next) * gainMatchRelease;
+
+        if (std::abs(next - 1.0f) < 1.0e-4f)
+        {
+            gainMatchCurrent = 1.0f;
+            next = 1.0f;
+        }
+    }
+    else if (gainMatchInputPower > 1.0e-10f && gainMatchOutputPower > 1.0e-12f)
+    {
+        const float target = juce::jlimit(kGainMatchMinGain, kGainMatchMaxGain,
+                                          std::sqrt(gainMatchInputPower / gainMatchOutputPower));
+
+        // Reduce quickly to catch transients, release slowly to avoid
+        // pumping. Hold the last gain while the input is silent.
+        next += (target - next) * (target < next ? gainMatchAttack : gainMatchRelease);
+    }
+
+    gainMatchStep = (next - gainMatchCurrent) / static_cast<float>(kGainMatchHop);
 }
 
 void CrushJointsAudioProcessor::updateMeterLevels(float inputBlockPeak,
@@ -641,12 +850,16 @@ void CrushJointsAudioProcessor::clearMidiMapping(const juce::String& parameterID
     if (index < 0)
         return;
 
-    const int controller = midiCCForParameter[static_cast<size_t>(index)].load();
+    {
+        const juce::SpinLock::ScopedLockType lock(midiMappingLock);
+        const int controller = midiCCForParameter[static_cast<size_t>(index)].load();
 
-    if (controller >= 0)
-        midiParameterForCC[static_cast<size_t>(controller)].store(-1);
+        if (controller >= 0)
+            midiParameterForCC[static_cast<size_t>(controller)].store(-1);
 
-    midiCCForParameter[static_cast<size_t>(index)].store(-1);
+        midiCCForParameter[static_cast<size_t>(index)].store(-1);
+    }
+
     sendChangeMessage();
 }
 
@@ -658,6 +871,8 @@ void CrushJointsAudioProcessor::clearAllMidiMappings()
 
 void CrushJointsAudioProcessor::resetMidiMappings() noexcept
 {
+    const juce::SpinLock::ScopedLockType lock(midiMappingLock);
+
     for (auto& cc : midiCCForParameter)
         cc.store(-1);
 
@@ -680,7 +895,7 @@ int CrushJointsAudioProcessor::findParameterIndex(const juce::String& parameterI
 void CrushJointsAudioProcessor::mapMidiCC(int parameterIndex, int controller)
 {
     if (parameterIndex < 0 || parameterIndex >= kNumParameters
-        || controller < 0 || controller >= 128)
+        || controller < 0 || controller >= kNumMappableControllers)
         return;
 
     const int oldController = midiCCForParameter[static_cast<size_t>(parameterIndex)].load();
@@ -699,37 +914,49 @@ void CrushJointsAudioProcessor::mapMidiCC(int parameterIndex, int controller)
 
 void CrushJointsAudioProcessor::handleMidiCC(int controller, float value)
 {
-    if (controller < 0 || controller >= 128)
+    if (controller < 0 || controller >= kNumMappableControllers)
         return;
 
-    const int learnTarget = midiLearnTarget.load();
-
-    if (learnTarget >= 0)
+    if (midiLearnTarget.load() >= 0)
     {
-        mapMidiCC(learnTarget, controller);
-        midiLearnTarget.store(-1);
-        lastLearnedCC.store(controller);
-        midiMappingChanged.store(true);
+        // Never wait for the message thread. If it is editing the mappings
+        // right now, the next controller message is learned instead.
+        const juce::SpinLock::ScopedTryLockType lock(midiMappingLock);
+
+        if (lock.isLocked())
+        {
+            const int learnTarget = midiLearnTarget.exchange(-1);
+
+            if (learnTarget >= 0)
+            {
+                mapMidiCC(learnTarget, controller);
+                lastLearnedCC.store(controller);
+                midiMappingChanged.store(true);
+            }
+        }
     }
 
     const int parameterIndex = midiParameterForCC[static_cast<size_t>(controller)].load();
 
-    if (parameterIndex >= 0)
-    {
-        midiValue[static_cast<size_t>(parameterIndex)].store(juce::jlimit(0.0f, 1.0f, value));
-        midiPending[static_cast<size_t>(parameterIndex)].store(true);
-        triggerAsyncUpdate();
-    }
+    if (parameterIndex < 0)
+        return;
+
+    const auto index = static_cast<size_t>(parameterIndex);
+    const float newValue = juce::jlimit(0.0f, 1.0f, value);
+
+    // Takes effect in this block, also in an offline render. The host and the
+    // editor are told from timerCallback().
+    static_cast<juce::AudioProcessorParameter*>(parameterRefs[index])->setValue(newValue);
+    midiValue[index].store(newValue);
+    midiPending[index].store(true);
 }
 
-void CrushJointsAudioProcessor::handleAsyncUpdate()
+void CrushJointsAudioProcessor::timerCallback()
 {
     for (int i = 0; i < kNumParameters; ++i)
-    {
         if (midiPending[static_cast<size_t>(i)].exchange(false))
             parameterRefs[static_cast<size_t>(i)]->setValueNotifyingHost(
                 midiValue[static_cast<size_t>(i)].load());
-    }
 
     if (midiMappingChanged.exchange(false))
         sendChangeMessage();
@@ -1179,6 +1406,8 @@ CrushJointsAudioProcessor::ParameterSnapshot CrushJointsAudioProcessor::captureP
 
 void CrushJointsAudioProcessor::applyParameterSnapshot(const ParameterSnapshot& snapshot)
 {
+    const ScopedBulkChange bulkChange(*this);
+
     for (int i = 0; i < kNumParameters; ++i)
         parameterRefs[static_cast<size_t>(i)]->setValueNotifyingHost(
             juce::jlimit(0.0f, 1.0f, snapshot.values[static_cast<size_t>(i)]));
@@ -1202,6 +1431,8 @@ void CrushJointsAudioProcessor::initialiseABState()
 
 void CrushJointsAudioProcessor::applyPreset(const CrushJoints::Preset& preset)
 {
+    const ScopedBulkChange bulkChange(*this);
+
     *tubeParam     = preset.tube;
     *mechParam     = preset.mech;
     *tubeOnParam   = preset.tubeOn ? 1 : 0;
@@ -1342,6 +1573,8 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     if (! state.isValid() || ! state.hasType(apvts.state.getType()))
         return;
 
+    const ScopedBulkChange bulkChange(*this);
+
     currentProgram.store(static_cast<int>(state.getProperty("currentProgram", 0)));
     knobDragMode.store(juce::jlimit(0, 1, static_cast<int>(state.getProperty("knobDragMode", 0))));
     yoloRandomize.store(static_cast<int>(state.getProperty("yoloRandomize", 0)) != 0);
@@ -1402,6 +1635,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
 
     if (midiState.isValid())
     {
+        const juce::SpinLock::ScopedLockType mappingLock(midiMappingLock);
         const int midiVersion = static_cast<int>(midiState.getProperty("version", 1));
 
         int abPositionalCount = 0;
@@ -1420,7 +1654,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
                     midiState.getProperty(
                         "cc_" + parameterRefs[static_cast<size_t>(i)]->getParameterID(), -1));
 
-                if (controller >= 0 && controller < 128)
+                if (controller >= 0 && controller < kNumMappableControllers)
                     mapMidiCC(i, controller);
             }
         }
@@ -1436,7 +1670,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
                 const int controller = static_cast<int>(
                     midiState.getProperty("cc" + juce::String(position), -1));
 
-                if (controller < 0 || controller >= 128)
+                if (controller < 0 || controller >= kNumMappableControllers)
                     continue;
 
                 const char* id = ids[position];

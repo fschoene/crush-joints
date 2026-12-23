@@ -9,6 +9,8 @@ namespace CrushJoints
         {
             return a + (b - a) * t;
         }
+
+        constexpr double kSmoothingSeconds = 0.010;
     }
 
     Distortion::Distortion()
@@ -21,12 +23,16 @@ namespace CrushJoints
 
     void Distortion::prepareToPlay(double sampleRate)
     {
-        juce::ignoreUnused(sampleRate);
+        smoothedTube.reset(sampleRate, kSmoothingSeconds);
+        smoothedMech.reset(sampleRate, kSmoothingSeconds);
+        reset();
     }
 
     void Distortion::reset()
     {
-        // The waveshapers are stateless; nothing to reset.
+        // The waveshapers are stateless; only the drive ramps restart.
+        tubeNeedsSnap = true;
+        mechNeedsSnap = true;
     }
 
     //==============================================================================
@@ -95,17 +101,41 @@ namespace CrushJoints
     void Distortion::processMech(juce::AudioBuffer<float>& buffer)
     {
         if (! tubeOn)
+        {
+            mechNeedsSnap = true;
             return;
+        }
 
-        const auto coeffs = getMechCoeffs(mechAmount);
+        if (mechNeedsSnap)
+        {
+            smoothedMech.setCurrentAndTargetValue(mechAmount);
+            mechNeedsSnap = false;
+        }
+
+        smoothedMech.setTargetValue(mechAmount);
+
         const int numChannels = juce::jmin(buffer.getNumChannels(), 2);
         const int numSamples = buffer.getNumSamples();
+        int start = 0;
+
+        for (; start < numSamples && smoothedMech.isSmoothing(); ++start)
+        {
+            const auto coeffs = getMechCoeffs(smoothedMech.getNextValue());
+
+            for (int ch = 0; ch < numChannels; ++ch)
+            {
+                auto* data = buffer.getWritePointer(ch);
+                data[start] = shapeMech(data[start], coeffs);
+            }
+        }
+
+        const auto coeffs = getMechCoeffs(mechAmount);
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
             float* data = buffer.getWritePointer(ch);
 
-            for (int i = 0; i < numSamples; ++i)
+            for (int i = start; i < numSamples; ++i)
                 data[i] = shapeMech(data[i], coeffs);
         }
     }
@@ -113,17 +143,41 @@ namespace CrushJoints
     void Distortion::processTube(juce::AudioBuffer<float>& buffer)
     {
         if (! tubeOn)
+        {
+            tubeNeedsSnap = true;
             return;
+        }
 
-        const auto coeffs = getTubeCoeffs(tubeAmount);
+        if (tubeNeedsSnap)
+        {
+            smoothedTube.setCurrentAndTargetValue(tubeAmount);
+            tubeNeedsSnap = false;
+        }
+
+        smoothedTube.setTargetValue(tubeAmount);
+
         const int numChannels = juce::jmin(buffer.getNumChannels(), 2);
         const int numSamples = buffer.getNumSamples();
+        int start = 0;
+
+        for (; start < numSamples && smoothedTube.isSmoothing(); ++start)
+        {
+            const auto coeffs = getTubeCoeffs(smoothedTube.getNextValue());
+
+            for (int ch = 0; ch < numChannels; ++ch)
+            {
+                auto* data = buffer.getWritePointer(ch);
+                data[start] = shapeTube(data[start], coeffs);
+            }
+        }
+
+        const auto coeffs = getTubeCoeffs(tubeAmount);
 
         for (int ch = 0; ch < numChannels; ++ch)
         {
             float* data = buffer.getWritePointer(ch);
 
-            for (int i = 0; i < numSamples; ++i)
+            for (int i = start; i < numSamples; ++i)
                 data[i] = shapeTube(data[i], coeffs);
         }
     }

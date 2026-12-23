@@ -46,6 +46,12 @@ namespace CrushJoints
         static float shapeTube(float x, const TubeCoeffs& coeffs);
         static float shapeMech(float y, const MechCoeffs& coeffs);
 
+        // Drive changes ramp over 10 ms, like the other knobs.
+        juce::SmoothedValue<float> smoothedTube;
+        juce::SmoothedValue<float> smoothedMech;
+        bool tubeNeedsSnap = true;
+        bool mechNeedsSnap = true;
+
         float tubeAmount = 0.0f;
         float mechAmount = 0.0f;
         bool tubeOn = true;
