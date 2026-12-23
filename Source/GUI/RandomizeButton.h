@@ -16,6 +16,7 @@ namespace CrushJoints
         std::function<void()> onShowOptions;
 
     private:
+        using juce::TextButton::clicked;
         void clicked(const juce::ModifierKeys& modifiers) override
         {
             if (modifiers.isPopupMenu())

@@ -299,7 +299,7 @@ namespace
 
     void renderEditorSnapshot()
     {
-        if (std::getenv("CRUSHJOINTS_RENDER_UI") == nullptr)
+        if (juce::SystemStats::getEnvironmentVariable("CRUSHJOINTS_RENDER_UI", {}).isEmpty())
             return;
 
         // The editor with the preset browser open, to check its placement.
@@ -648,7 +648,7 @@ namespace
     void testMeters()
     {
         constexpr double sampleRate = 44100.0;
-        constexpr int numSamples = 4410;
+        static constexpr int numSamples = 4410; // static: MSVC wants a capture otherwise
 
         CrushJointsAudioProcessor processor;
         processor.prepareToPlay(sampleRate, 512);
