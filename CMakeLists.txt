@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # system version it was built on or newer. Has to come before project().
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(CrushJoints VERSION 0.9.0 LANGUAGES C CXX)
+project(CrushJoints VERSION 2.0.0 LANGUAGES C CXX)
 
 # Set C++ standard
 set(CMAKE_CXX_STANDARD 17)

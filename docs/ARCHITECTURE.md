@@ -80,7 +80,7 @@ plugin is not in the repository.
   bundle ID `com.rurouniflojo.crushjoints`, VST3 categories
   `Fx`, `Distortion`, `Dynamics` and `Filter`. The AU is a music effect
   (`aumf`) because MIDI input is enabled for MIDI Learn. The project version is
-  `0.9.0` until the v2 release sets a new one.
+  `2.0.0`; the release tag must match it.
 - Compile definitions: `JUCE_WEB_BROWSER=0`, `JUCE_USE_CURL=0`,
   `JUCE_STRICT_MODE=1`, `JUCE_VST3_CAN_REPLACE_VST2=0`. The plugin accepts MIDI
   input for controller learn (`NEEDS_MIDI_INPUT TRUE`).

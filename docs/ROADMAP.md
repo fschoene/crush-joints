@@ -16,7 +16,7 @@ from the code review of December 2026.
 | Version | Status | Summary |
 |---------|--------|---------|
 | **Version 1** | Complete, released together with v2 | Faithful CamelCrusher clone: DSP chain, original 20-program bank, CrushClone presets, user presets, mono/stereo, A/B, resizable editor |
-| **Version 2** | Complete except for a last look in Reaper and the version number | Meters, gain staging, reorderable chain, MIDI Learn, two skins, safe Randomize, accessibility, preset browser |
+| **Version 2** | Complete except for a try of MIDI Learn with a real controller | Meters, gain staging, reorderable chain, MIDI Learn, two skins, safe Randomize, accessibility, preset browser |
 | **After v2** | Planned | Checks and decisions that need other hosts or more measurements |
 | **Version 3** | Not started | New sound shaping, starting with a dynamic de-mud EQ |
 
@@ -119,7 +119,7 @@ Reaper on macOS is the only host available, so it is the test platform for v2.
       entry, a single clip lamp, and chain chips that move while dragging.
 - [ ] Reaper: MIDI Learn by hand, with MIDI sent to the plugin's track.
 - [x] README, STATUS and ARCHITECTURE match the code.
-- [ ] Version number set for the release.
+- [x] Version number set for the release: 2.0.0 (tag `v2.0.0`).
 
 ## After v2
 

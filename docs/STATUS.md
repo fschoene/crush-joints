@@ -17,7 +17,7 @@ deliberate deviations. How the code is organised is in
 | CMake | 4.4.4 |
 | JUCE | 9.0.4, local checkout (not vendored) |
 | Build type | Release |
-| Plugin version | 0.9.0; the number for the v2 release is not set yet |
+| Plugin version | 2.0.0 (not released yet) |
 
 A clean build succeeds with no warnings from project sources and produces:
 
