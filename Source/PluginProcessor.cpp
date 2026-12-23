@@ -520,11 +520,12 @@ void CrushJointsAudioProcessor::processActiveChunk(juce::AudioBuffer<float>& buf
         rawBuffer.copyFrom(ch, 0, samples, numSamples);
     }
 
-    chunkInputPeak = juce::jmax(chunkInputPeak, buffer.getMagnitude(0, numSamples));
-
     // Input gain is global: both the wet chain and the dry side of Mix see it.
+    // The IN meter reads after it, so its clip lamp shows an overdriven input.
+    const bool boosting = p.inputTrim > 0.0f || inputGain.isSmoothing();
     inputGain.setTargetValue(juce::Decibels::decibelsToGain(p.inputTrim));
     inputGain.applyGain(buffer, numSamples);
+    chunkInputPeak = juce::jmax(chunkInputPeak, buffer.getMagnitude(0, numSamples));
 
     // Push the current parameter values into the DSP modules.
     distortion.setTubeAmount(p.tube);
@@ -552,6 +553,9 @@ void CrushJointsAudioProcessor::processActiveChunk(juce::AudioBuffer<float>& buf
     if (needsDrySignal)
         for (int ch = 0; ch < numChannels; ++ch)
             dryBuffer.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+
+    if (boosting)
+        limitInputDrive(buffer);
 
     // Reorderable stages, then the fixed Master stage.
     for (const auto stage : activeOrder)
@@ -610,6 +614,37 @@ void CrushJointsAudioProcessor::processActiveChunk(juce::AudioBuffer<float>& buf
     {
         for (int ch = 0; ch < numChannels; ++ch)
             buffer.copyFrom(ch, 0, rawBuffer, ch, 0, numSamples);
+    }
+}
+
+void CrushJointsAudioProcessor::limitInputDrive(juce::AudioBuffer<float>& buffer) noexcept
+{
+    // The original's Tube and compressor curves all peak at 0 dBFS and turn
+    // around above it: more level makes them quieter, then inverted. The
+    // original has no Input knob, so the boost must not push a signal past
+    // that point. It rounds off from kKnee and approaches 0 dBFS. A signal
+    // that is already hotter without the boost passes as in the original.
+    constexpr float kKnee = 0.7f;
+
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+    {
+        auto* samples = buffer.getWritePointer(ch);
+        const auto* raw = rawBuffer.getReadPointer(ch);
+
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            const float level = std::abs(samples[i]);
+            const float knee = juce::jmax(kKnee, std::abs(raw[i]));
+
+            if (level <= knee)
+                continue;
+
+            const float room = 1.0f - knee;
+            const float limited = room > 1.0e-4f
+                                      ? knee + room * std::tanh((level - knee) / room)
+                                      : knee;
+            samples[i] = std::copysign(limited, samples[i]);
+        }
     }
 }
 

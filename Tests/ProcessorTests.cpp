@@ -2017,6 +2017,48 @@ namespace
         }
     }
 
+    void testInputDrive()
+    {
+        // More Input must never make the chain quieter or invert it.
+        const auto inPhase = [](float trim, float tube)
+        {
+            CrushJointsAudioProcessor processor;
+            processor.prepareToPlay(48000.0, 480);
+            setValue(processor, "tube", tube);
+            setValue(processor, "input_trim", trim);
+            const auto output = stream(processor, 48000, 480, sine(1000.0f, 0.5f));
+            const auto reference = sine(1000.0f, 0.5f);
+            double sum = 0.0;
+
+            for (int i = 24000; i < 48000; ++i)
+                sum += static_cast<double>(output[static_cast<size_t>(i)]) * reference(i);
+
+            return sum / 24000.0;
+        };
+
+        for (const float tube : { 0.0f, 0.5f, 1.0f })
+        {
+            double previous = 0.0;
+
+            for (const float trim : { -6.0f, 0.0f, 6.0f, 12.0f, 18.0f, 24.0f })
+            {
+                const auto level = inPhase(trim, tube);
+                check(level > previous * 0.98,
+                      "Input +" + juce::String(trim) + " dB keeps rising at tube " + juce::String(tube));
+                previous = level;
+            }
+        }
+
+        // The IN meter shows the overdriven input.
+        CrushJointsAudioProcessor processor;
+        processor.prepareToPlay(48000.0, 480);
+        stream(processor, 4800, 480, sine(1000.0f, 0.5f));
+        check(! processor.getInputLevels().clipped, "no overload at Input 0 dB");
+        setValue(processor, "input_trim", 12.0f);
+        stream(processor, 4800, 480, sine(1000.0f, 0.5f));
+        check(processor.getInputLevels().clipped, "the IN meter shows the overload");
+    }
+
     void testMidiControl()
     {
         CrushJointsAudioProcessor processor;
@@ -2080,6 +2122,7 @@ int main()
     testPresetSelectionAndState();
     testBypassAndReset();
     testBlockSizeIndependence();
+    testInputDrive();
     testMidiControl();
 
     if (failures == 0)

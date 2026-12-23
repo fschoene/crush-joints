@@ -279,6 +279,7 @@ private:
     void refreshBlockParameters() noexcept;
     void process(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, bool hostBypass);
     void processActiveChunk(juce::AudioBuffer<float>& buffer);
+    void limitInputDrive(juce::AudioBuffer<float>& buffer) noexcept;
     void applyGainMatch(juce::AudioBuffer<float>& buffer, juce::AudioBuffer<float>* dry);
     void updateGainMatchTarget() noexcept;
     void resetDsp() noexcept;
