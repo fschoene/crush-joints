@@ -41,9 +41,9 @@ namespace CrushJoints
             const auto ink = findColour(CrushJointsLookAndFeel::inkColourId);
             const auto clip = findColour(CrushJointsLookAndFeel::clipColourId);
 
-            auto* lookAndFeel = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel());
-            const auto tokens = lookAndFeel != nullptr
-                                    ? lookAndFeel->getTokens()
+            auto* customLook = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel());
+            const auto tokens = customLook != nullptr
+                                    ? customLook->getTokens()
                                     : uiTokensForStyle(UiStyle::risograph);
 
             auto bounds = getLocalBounds().toFloat().reduced(1.0f);

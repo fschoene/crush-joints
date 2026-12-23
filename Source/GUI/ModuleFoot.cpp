@@ -24,8 +24,8 @@ namespace CrushJoints
 
     bool ModuleFoot::isDuotone() const
     {
-        if (auto* lookAndFeel = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel()))
-            return lookAndFeel->getStyle() == UiStyle::duotone;
+        if (auto* customLook = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel()))
+            return customLook->getStyle() == UiStyle::duotone;
 
         return false;
     }

@@ -1481,11 +1481,11 @@ void CrushJointsAudioProcessorEditor::showDeletePresetDialog()
 
             // Another instance may have changed the order while the dialog was
             // open, so look the preset up again by its name.
-            auto& processor = safeThis->processorRef;
-            processor.reloadUserPresets();
+            auto& owner = safeThis->processorRef;
+            owner.reloadUserPresets();
 
-            if (const int index = processor.findUserPreset(name); index >= 0)
-                processor.deleteUserPreset(index);
+            if (const int index = owner.findUserPreset(name); index >= 0)
+                owner.deleteUserPreset(index);
         }));
 }
 

@@ -136,9 +136,9 @@ namespace CrushJoints
         const auto ink = findColour(CrushJointsLookAndFeel::inkColourId);
         const auto accent = findColour(CrushJointsLookAndFeel::accentColourId);
         const auto dim = findColour(CrushJointsLookAndFeel::dimColourId);
-        auto* lookAndFeel = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel());
-        const auto tokens = lookAndFeel != nullptr
-                                ? lookAndFeel->getTokens()
+        auto* customLook = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel());
+        const auto tokens = customLook != nullptr
+                                ? customLook->getTokens()
                                 : uiTokensForStyle(UiStyle::risograph);
 
         const auto chip = chipBounds(index);
@@ -187,9 +187,9 @@ namespace CrushJoints
         const auto paper = findColour(CrushJointsLookAndFeel::paperColourId);
         const auto accent = findColour(CrushJointsLookAndFeel::accentColourId);
         const auto dim = findColour(CrushJointsLookAndFeel::dimColourId);
-        auto* lookAndFeel = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel());
-        const auto tokens = lookAndFeel != nullptr
-                                ? lookAndFeel->getTokens()
+        auto* customLook = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel());
+        const auto tokens = customLook != nullptr
+                                ? customLook->getTokens()
                                 : uiTokensForStyle(UiStyle::risograph);
 
         auto bounds = getLocalBounds().reduced(1);
