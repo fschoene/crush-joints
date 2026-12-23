@@ -35,7 +35,8 @@ Beyond that, CrushJoints also has:
 - Live module activity strips in the duotone skin
 - Reorderable effect chain (Mech, Filter, Tube, Compressor; Master fixed last)
 - Input and output peak meters with clip indicators
-- Right-click knob menu with Linear/Circular drag and MIDI Learn
+- Right-click menu with MIDI Learn for every knob and switch, and Linear/Circular knob drag
+- A preset browser with search, favourites and import/export
 - Keyboard navigation with focus rings and accessibility labels
 - Native mono/stereo bus support for mono tracks
 
@@ -44,6 +45,8 @@ Beyond that, CrushJoints also has:
 > **important note:** The functionality of the plugin was, to this point, only tested on MacOS on Reaper 7.
 > Although GitHub compiles versions for both Windows and Linux. I don't have the means to test them. If you are
 > running the plugin on either of these systems and it does (not) work for you, let me know!
+
+The plugin needs macOS 11 (Big Sur) or newer on macOS.
 
 1. Go to the release page and download the appropriate file for your system
 2. There is no installer, just the plain VST3/AU plugin files, so you have to copy them 
@@ -55,6 +58,15 @@ Beyond that, CrushJoints also has:
    - **for Linux**: the `CrushJoints.vst3` folder → `~/.vst3/`
      (or `/usr/lib/vst3/` for a system-wide install)
 3. Start your DAW. If this is not done automatically, let it rescan for new plugins.
+
+**macOS says the plugin is damaged or cannot be checked?** The builds are not signed with an Apple
+developer certificate, so macOS blocks downloaded copies. If you trust the download, remove the block
+in the Terminal and rescan in your DAW:
+
+```sh
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/CrushJoints.vst3
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/CrushJoints.component
+```
 
 
 ## Building (MacOS)
@@ -70,6 +82,8 @@ Beyond that, CrushJoints also has:
    ```sh
    cmake -B build -DCMAKE_BUILD_TYPE=Release -DJUCE_ROOT=/path/to/JUCE
    ```
+   `JUCE_ROOT` can be left out when a `JUCE` folder is next to or one level above
+   the repository, or when the `JUCE_ROOT` environment variable is set.
 3. Build:
    ```sh
    cmake --build build --config Release -j8
@@ -89,7 +103,7 @@ Run the offline tests with:
 User presets are saved to
 `~/Library/Application Support/CrushJoints/Presets.xml` on macOS. They appear in
 the plugin's own preset list; the host program list stays on the stable 32
-factory presets. The preset menu is grouped by bank and also offers search,
+factory presets. The preset browser is grouped by bank and also offers search,
 favourites (shared by all instances) and import/export of user presets.
 
 ## Development

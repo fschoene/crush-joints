@@ -1,5 +1,6 @@
 #include "Presets.h"
 
+#include "../DSP/Master.h"
 #include "CutoffCurve.h"
 
 #include <algorithm>
@@ -121,13 +122,12 @@ namespace CrushJoints
             // Measured on the original: linear gain = knob ^ 2.737 (knob 0.5 is 0.15).
             // The original tops out at 0 dB; our -60..+12 dB range contains it. The
             // 20 factory presets use knob values of 0.555 or more (-14.3 dB and up).
-            constexpr float kExponent = 2.737f;
             const float knob = juce::jlimit(0.0f, 1.0f, normalized);
 
             if (knob <= 0.0f)
                 return -60.0f;
 
-            return juce::jlimit(-60.0f, 12.0f, 20.0f * kExponent * std::log10(knob));
+            return juce::jlimit(-60.0f, 12.0f, 20.0f * Master::kVolumeExponent * std::log10(knob));
         }
     }
 

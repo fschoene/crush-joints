@@ -17,6 +17,9 @@ namespace CrushJoints
     class Master
     {
     public:
+        // Measured master-volume law: linear gain = knob ^ 2.737.
+        static constexpr float kVolumeExponent = 2.737f;
+
         Master();
         ~Master();
 

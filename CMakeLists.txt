@@ -1,4 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
+
+# The oldest macOS the plugin runs on. Without this, a build only runs on the
+# system version it was built on or newer. Has to come before project().
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+
 project(CrushJoints VERSION 0.9.0 LANGUAGES C CXX)
 
 # Set C++ standard
@@ -6,9 +11,18 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Path to a local JUCE checkout. Override with:
+# Path to a local JUCE checkout. Looked up in the JUCE_ROOT environment variable
+# and in a JUCE folder next to or above this repository. Override with:
 #   cmake -B build -DJUCE_ROOT=/path/to/JUCE
-set(JUCE_ROOT "/Volumes/WDB/user/flo/JUCE" CACHE PATH "Path to the JUCE source tree")
+set(default_juce_root "")
+
+foreach(candidate "$ENV{JUCE_ROOT}" "${CMAKE_CURRENT_SOURCE_DIR}/../JUCE" "${CMAKE_CURRENT_SOURCE_DIR}/../../JUCE")
+    if(NOT default_juce_root AND EXISTS "${candidate}/CMakeLists.txt")
+        get_filename_component(default_juce_root "${candidate}" ABSOLUTE)
+    endif()
+endforeach()
+
+set(JUCE_ROOT "${default_juce_root}" CACHE PATH "Path to the JUCE source tree")
 
 if(NOT EXISTS "${JUCE_ROOT}/CMakeLists.txt")
     message(FATAL_ERROR
@@ -21,6 +35,7 @@ add_subdirectory("${JUCE_ROOT}" JUCE-Build)
 # Create the plugin
 juce_add_plugin(CrushJoints
     COMPANY_NAME "rurouni flojo"
+    BUNDLE_ID "com.rurouniflojo.crushjoints"
     PLUGIN_NAME "CrushJoints"
     PLUGIN_CODE "CJTS"
     PLUGIN_MANUFACTURER_CODE "Rflo"
@@ -28,9 +43,7 @@ juce_add_plugin(CrushJoints
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
-    VST3_CATEGORY "Fx"
-    VST3_SUBCATEGORY "Filter"
-    AU_MAIN_COMPONENT_CLASS_NAME CrushJointsEditor
+    VST3_CATEGORIES Fx Distortion Dynamics Filter
     FORMATS VST3 AU Standalone
 )
 
@@ -72,7 +85,6 @@ target_sources(CrushJoints
         Source/GUI/LevelMeter.cpp
         Source/GUI/ModuleFoot.cpp
         Source/GUI/PresetBrowser.cpp
-        Source/DSP/Oversampler.cpp
         Source/DSP/Distortion.cpp
         Source/DSP/LadderFilter.cpp
         Source/DSP/Compressor.cpp
@@ -155,12 +167,11 @@ if(CRUSHJOINTS_BUILD_TESTS)
             Source/GUI/ChainStrip.cpp
             Source/GUI/LevelMeter.cpp
             Source/GUI/ModuleFoot.cpp
-        Source/GUI/PresetBrowser.cpp
+            Source/GUI/PresetBrowser.cpp
             Source/DSP/Distortion.cpp
             Source/DSP/LadderFilter.cpp
             Source/DSP/Compressor.cpp
             Source/DSP/Master.cpp
-            Source/DSP/Oversampler.cpp
             Source/Common/CamelCrusherCoeffs.cpp
             Source/Common/CutoffCurve.cpp
             Source/Common/Presets.cpp

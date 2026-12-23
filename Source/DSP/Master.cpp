@@ -13,18 +13,16 @@ namespace CrushJoints
         // Measured on the original: a 10 ms linear ramp of the knob value.
         constexpr float kSmoothingSeconds = 0.010f;
 
-        // Measured master-volume law: linear gain = knob ^ 2.737.
-        constexpr float kVolumeExponent = 2.737f;
 
         float knobFromDecibels(float volumeDb) noexcept
         {
             // gain = 10^(dB/20) = knob^2.737  ->  knob = 10^(dB/(20*2.737))
-            return std::pow(juce::Decibels::decibelsToGain(volumeDb), 1.0f / kVolumeExponent);
+            return std::pow(juce::Decibels::decibelsToGain(volumeDb), 1.0f / Master::kVolumeExponent);
         }
 
         float gainFromKnob(float knob) noexcept
         {
-            return std::pow(knob, kVolumeExponent);
+            return std::pow(knob, Master::kVolumeExponent);
         }
     }
 
