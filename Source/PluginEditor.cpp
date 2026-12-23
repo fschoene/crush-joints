@@ -230,6 +230,16 @@ CrushJointsAudioProcessorEditor::CrushJointsAudioProcessorEditor(CrushJointsAudi
             label.setText(safeSlider->getTextFromValue(safeSlider->getValue()),
                           juce::dontSendNotification);
         };
+        label.onEditorShow = [&label]
+        {
+            if (auto* field = label.getCurrentTextEditor())
+            {
+                field->setBorder({});
+                field->setIndents(0, 0);
+                field->setJustification(juce::Justification::centred);
+                field->selectAll();
+            }
+        };
         label.setText(slider.getTextFromValue(slider.getValue()),
                       juce::dontSendNotification);
         addToContent(label);
@@ -947,7 +957,13 @@ void CrushJointsAudioProcessorEditor::timerCallback()
     updateEditedMarker();
 
     if (midiLearnControl != nullptr)
+    {
         midiLearnControl->repaint();
+
+        // Say so when nothing arrives, instead of waiting without a word.
+        if (++midiLearnTicks == kMidiLearnHintTicks || midiLearnTicks % 30 == 0)
+            footerBar.setMessage(getMidiLearnMessage());
+    }
 }
 
 void CrushJointsAudioProcessorEditor::updateEditedMarker()
@@ -1029,8 +1045,9 @@ void CrushJointsAudioProcessorEditor::showControlMenu(juce::Component& control,
 
                                case 3:
                                    safeThis->processorRef.startMidiLearn(parameterID);
+                                   safeThis->midiLearnTicks = 0;
                                    safeThis->updateMidiLearnHighlight();
-                                   safeThis->footerBar.setMessage("MIDI learn: move a CC");
+                                   safeThis->footerBar.setMessage(safeThis->getMidiLearnMessage());
                                    break;
 
                                case 4:
@@ -1202,6 +1219,16 @@ void CrushJointsAudioProcessorEditor::refreshThemeColours()
                                        : "Switch to the duotone skin");
 }
 
+juce::String CrushJointsAudioProcessorEditor::getMidiLearnMessage() const
+{
+    if (midiLearnTicks < kMidiLearnHintTicks)
+        return "MIDI learn: move a controller";
+
+    return processorRef.hasReceivedMidi()
+               ? "MIDI learn: MIDI arrives, but no controller (CC) yet"
+               : "MIDI learn: no MIDI reaches this plugin. Send MIDI to its track";
+}
+
 void CrushJointsAudioProcessorEditor::updateMidiLearnHighlight()
 {
     const auto target = processorRef.getMidiLearnTargetParameterID();
@@ -1318,7 +1345,7 @@ void CrushJointsAudioProcessorEditor::updateFromProcessor()
     {
         // Keep the armed hint visible across the change broadcasts caused by
         // startMidiLearn and unrelated parameter updates.
-        footerBar.setMessage("MIDI learn: move a CC");
+        footerBar.setMessage(getMidiLearnMessage());
     }
     else
     {

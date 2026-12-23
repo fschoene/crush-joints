@@ -209,7 +209,6 @@ namespace CrushJoints
         if (segmentHeight <= 0.0f)
             return;
 
-
         for (int i = 0; i < kNumSegments; ++i)
         {
             const auto y = barArea.getBottom()
@@ -218,7 +217,8 @@ namespace CrushJoints
             auto segment = juce::Rectangle<float>(barArea.getX(), y,
                                                   barArea.getWidth(), segmentHeight);
 
-            if (clipped && i >= kNumSegments - 3)
+            // The top box alone is the clip lamp.
+            if (clipped && i == kNumSegments - 1)
                 g.setColour(clipColour);
             else if (i < state.segments)
                 g.setColour(accent);
@@ -231,7 +231,7 @@ namespace CrushJoints
         if (state.peakLine > 0)
         {
             const auto y = barArea.getBottom() - static_cast<float>(state.peakLine);
-            g.setColour(clipped ? clipColour : dim);
+            g.setColour(dim);
             g.fillRect(barArea.getX(), y - 1.0f, barArea.getWidth(), 2.0f);
         }
 

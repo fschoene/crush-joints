@@ -166,7 +166,8 @@ last. The order is stored per preset and per A/B snapshot.
 3. Reads all parameters once per block. A preset or A/B switch arrives as one
    change.
 4. Bypass (Master off or the host's bypass) fades over 5 ms to the untouched input.
-   Coming back starts from a clean state, without old filter or compressor tails.
+   The effects keep running unheard while bypassed, so Gain Match, the filter and
+   the compressor are up to date when it is switched back on.
 5. Works in chunks no larger than the prepared buffers. Broken samples (NaN, Inf)
    are removed at the input.
 6. Applies the Input gain with a 10 ms ramp, to the wet and the dry side. On the wet
@@ -176,7 +177,9 @@ last. The order is stored per preset and per A/B snapshot.
 7. Runs the stages in the stored order. An order change fades out and in over 5 ms.
 8. If Gain Match is on, compares the raw input with the mixed signal over a 50 ms
    window, updated every 32 samples whatever the buffer size. The correction ramps
-   and stays between −60 and +24 dB. Master Volume is ignored while it is on.
+   and stays between −60 and +24 dB. Right after a reset it looks 32 samples ahead
+   and follows at once, so playback does not start with a spike. Master Volume is
+   ignored while it is on.
 9. `master.processBlock` applies Mix, Volume, the ±0.9999 clip and NaN/Inf cleanup.
 
 `reset()` clears all of this state, and the reported tail is 0.25 s for the filter.
@@ -229,8 +232,8 @@ Notes:
   Learn/clear actions; switches offer MIDI Learn. The drag mode applies to all knobs and is stored in the
   plugin state.
 - The CHAIN strip above the modules shows the four effect stages in processing
-  order and Master pinned last. Drag a chip to reorder; double-click resets the
-  original order.
+  order and Master pinned last. Drag a chip to reorder: it follows the mouse and the others
+  make room, and the sound changes on release. Double-click resets the original order.
 
 ## 6. Presets, programs and state
 
@@ -362,12 +365,13 @@ content stays centred when the host ignores the aspect ratio.
   On switch stays bright. Master off dims all modules. A locked parameter
   keeps its look and shows a closed padlock.
 - MIDI Learn draws a pulsing accent ring around the armed control and shows
-  `MIDI learn: move a CC` in the footer. The learned CC is confirmed in the
+  `MIDI learn: move a controller` in the footer. After three seconds it says
+  whether no MIDI arrives at all or only messages other than controllers. The learned CC is confirmed in the
   footer.
 - YOLO Randomize is drawn as a hazard-striped button and reported as `YOLO` in
   the footer status.
 - Meters are segmented vertical peak meters with peak hold and a latched clip
-  indicator; the top segments turn the semantic clip colour, the live dB number
+  indicator; the top segment turns the semantic clip colour, the live dB number
   sits at the bottom, and clicking the meter clears both clip indicators.
 - The duotone foot strips show live module activity: an input scope, the
   Tube/Mech transfer curve, the cutoff/resonance response, compressor gain

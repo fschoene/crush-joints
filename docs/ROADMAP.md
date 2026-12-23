@@ -114,8 +114,10 @@ Reaper on macOS is the only host available, so it is the test platform for v2.
       an offline render that matches at different buffer sizes.
 - [x] Reaper: MIDI Learn and the preset browser tried by hand and working
       (before the finishing touches).
-- [ ] Reaper: a short second look at both, and at the editor, after the
-      finishing touches.
+- [x] Reaper: a second look by hand. The preset browser works. It led to four fixes:
+      no loudness spike when Master goes back on with Gain Match, readable value
+      entry, a single clip lamp, and chain chips that move while dragging.
+- [ ] Reaper: MIDI Learn by hand, with MIDI sent to the plugin's track.
 - [x] README, STATUS and ARCHITECTURE match the code.
 - [ ] Version number set for the release.
 

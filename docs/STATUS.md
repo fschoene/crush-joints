@@ -86,7 +86,9 @@ editor (no repaints while idle, saved size, centring).
 | pluginval 2.0.0-beta3, VST3 and AU, strictness 10 | ✅ (see warning note) |
 | Reaper 7.86, scripted (VST3) | ✅ load, parameters, Cutoff automation, project save and reload, editor window |
 | Reaper offline renders | ✅ identical at 64, 512 and 2048 samples without automation; identical after a reload; bypass and Master off return the input unchanged |
-| MIDI Learn and preset browser in Reaper | ✅ tried by hand before the finishing touches; a second look is open |
+| Preset browser and value entry in Reaper | ✅ tried by hand on 23 December 2026 |
+| MIDI Learn in Reaper | ✅ scripted: a controller on the plugin's own track and one sent from a second track. By hand it did not work on 23 December 2026, probably because no MIDI reached the track; to be tried again |
+| Master off and on with Gain Match in Reaper | ✅ scripted render without a loudness spike |
 | Logic Pro, AU | ⬜ not installed on the development machine |
 | Windows/Linux | 🟡 CI jobs build and run pluginval; not tested on real hardware |
 

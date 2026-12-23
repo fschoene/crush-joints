@@ -319,6 +319,7 @@ void CrushJointsAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     gainMatchAveraging = coefficient(1.0, kGainMatchWindowSeconds);
     gainMatchAttack = coefficient(kGainMatchHop, kGainMatchAttackSeconds);
     gainMatchRelease = coefficient(kGainMatchHop, kGainMatchReleaseSeconds);
+    gainMatchStartLength = juce::roundToInt(sampleRate * kGainMatchWindowSeconds / kGainMatchHop);
 
     meterSampleRate = sampleRate;
     inputPeak.store(0.0f);
@@ -356,6 +357,7 @@ void CrushJointsAudioProcessor::resetDsp() noexcept
     gainMatchInputPower = 0.0f;
     gainMatchOutputPower = 0.0f;
     gainMatchCounter = 0;
+    gainMatchStartHops = gainMatchStartLength;
     gainMatchWasOn = false;
     gainMatchDb.store(0.0f);
 
@@ -450,6 +452,7 @@ void CrushJointsAudioProcessor::process(juce::AudioBuffer<float>& buffer,
     for (const auto metadata : midiMessages)
     {
         const auto message = metadata.getMessage();
+        midiReceived.store(true, std::memory_order_relaxed);
 
         if (message.isController())
             handleMidiCC(message.getControllerNumber(),
@@ -463,17 +466,6 @@ void CrushJointsAudioProcessor::process(juce::AudioBuffer<float>& buffer,
 
     const bool active = blockParameters.masterOn && ! hostBypass;
 
-    // Coming back from bypass starts clean: no old filter ringing, envelope
-    // or Gain Match level.
-    if (active && hasProcessed && bypassFade.getCurrentValue() <= 0.0f)
-    {
-        resetDsp();
-        bypassFade.setCurrentAndTargetValue(0.0f);
-        activeOrder = blockParameters.order;
-        inputGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(blockParameters.inputTrim));
-        hasProcessed = true;
-    }
-
     if (! hasProcessed)
     {
         bypassFade.setCurrentAndTargetValue(active ? 1.0f : 0.0f);
@@ -484,15 +476,11 @@ void CrushJointsAudioProcessor::process(juce::AudioBuffer<float>& buffer,
 
     bypassFade.setTargetValue(active ? 1.0f : 0.0f);
 
-    // Bypassed: no trim, no effects, no volume, no clipping.
-    if (! active && ! bypassFade.isSmoothing())
-    {
-        const float peak = buffer.getMagnitude(0, numSamples);
-        compressorGainReductionDb.store(0.0f);
-        gainMatchDb.store(0.0f);
-        updateMeterLevels(peak, peak, numSamples);
-        return;
-    }
+    // Bypassed, the output is the untouched input. The effects keep running
+    // unheard, so the filter, the compressor and above all Gain Match are up to
+    // date when the plugin is switched back on.
+    const bool bypassed = ! active && ! bypassFade.isSmoothing();
+    const float rawPeak = bypassed ? buffer.getMagnitude(0, numSamples) : 0.0f;
 
     chunkInputPeak = 0.0f;
 
@@ -517,6 +505,14 @@ void CrushJointsAudioProcessor::process(juce::AudioBuffer<float>& buffer,
         juce::AudioBuffer<float> chunk(buffer.getArrayOfWritePointers(), numChannels, start, length);
         processActiveChunk(chunk);
         start += length;
+    }
+
+    if (bypassed)
+    {
+        compressorGainReductionDb.store(0.0f);
+        gainMatchDb.store(0.0f);
+        updateMeterLevels(rawPeak, rawPeak, numSamples);
+        return;
     }
 
     compressorGainReductionDb.store(compressor.getGainReductionDb());
@@ -695,11 +691,8 @@ void CrushJointsAudioProcessor::applyGainMatch(juce::AudioBuffer<float>& buffer,
     const int numChannels = buffer.getNumChannels();
     const float perChannel = 1.0f / static_cast<float>(numChannels);
 
-    for (int i = 0; i < numSamples; ++i)
+    const auto addPower = [&](int i, float& inputPower, float& outputPower)
     {
-        float inputPower = 0.0f;
-        float outputPower = 0.0f;
-
         for (int ch = 0; ch < numChannels; ++ch)
         {
             const float raw = rawBuffer.getSample(ch, i);
@@ -711,6 +704,30 @@ void CrushJointsAudioProcessor::applyGainMatch(juce::AudioBuffer<float>& buffer,
             inputPower += raw * raw;
             outputPower += mixed * mixed;
         }
+    };
+
+    // The very first sound after a reset: look ahead, because nothing has
+    // been measured yet that could turn a loud setting down.
+    if (enabled && gainMatchStartHops == gainMatchStartLength)
+    {
+        float inputPower = 0.0f;
+        float outputPower = 0.0f;
+
+        for (int i = 0; i < juce::jmin(numSamples, kGainMatchHop); ++i)
+            addPower(i, inputPower, outputPower);
+
+        if (inputPower > 0.0f && outputPower > inputPower)
+        {
+            gainMatchCurrent = juce::jmax(kGainMatchMinGain, std::sqrt(inputPower / outputPower));
+            gainMatchStep = 0.0f;
+        }
+    }
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float inputPower = 0.0f;
+        float outputPower = 0.0f;
+        addPower(i, inputPower, outputPower);
 
         gainMatchInputPower += (inputPower * perChannel - gainMatchInputPower) * gainMatchAveraging;
         gainMatchOutputPower += (outputPower * perChannel - gainMatchOutputPower) * gainMatchAveraging;
@@ -755,7 +772,15 @@ void CrushJointsAudioProcessor::updateGainMatchTarget() noexcept
 
         // Reduce quickly to catch transients, release slowly to avoid
         // pumping. Hold the last gain while the input is silent.
-        next += (target - next) * (target < next ? gainMatchAttack : gainMatchRelease);
+        // Right after a reset there is no earlier gain to keep, so a loud
+        // setting is followed at once. Boosts always rise slowly.
+        const bool starting = gainMatchStartHops > 0;
+        gainMatchStartHops = juce::jmax(0, gainMatchStartHops - 1);
+
+        if (starting && target < 1.0f)
+            next = target;
+        else
+            next += (target - next) * (target < next ? gainMatchAttack : gainMatchRelease);
     }
 
     gainMatchStep = (next - gainMatchCurrent) / static_cast<float>(kGainMatchHop);
@@ -866,6 +891,7 @@ void CrushJointsAudioProcessor::startMidiLearn(const juce::String& parameterID)
     if (index < 0)
         return;
 
+    midiReceived.store(false);
     midiLearnTarget.store(index);
     sendChangeMessage();
 }

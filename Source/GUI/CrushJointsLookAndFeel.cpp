@@ -82,6 +82,12 @@ namespace CrushJoints
         setColour(juce::AlertWindow::backgroundColourId, tokens.paper);
         setColour(juce::AlertWindow::textColourId, tokens.ink);
         setColour(juce::AlertWindow::outlineColourId, tokens.ink);
+        // While a value box is edited. The defaults are white on our paper.
+        setColour(juce::Label::textWhenEditingColourId, tokens.ink);
+        setColour(juce::Label::backgroundWhenEditingColourId, tokens.paper);
+        setColour(juce::Label::outlineWhenEditingColourId, tokens.accent);
+        setColour(juce::CaretComponent::caretColourId, tokens.accentText);
+
         setColour(juce::TextEditor::backgroundColourId, tokens.paper2);
         setColour(juce::TextEditor::textColourId, tokens.ink);
         setColour(juce::TextEditor::outlineColourId, tokens.ink);
@@ -488,6 +494,10 @@ namespace CrushJoints
                 g.setColour(tokens.ink);
                 g.drawRoundedRectangle(bounds, tokens.cornerRadius, 2.0f);
             }
+
+            // The text field on top shows the text while it is edited.
+            if (label.isBeingEdited())
+                return;
 
             g.setColour(label.isEnabled() ? tokens.ink : tokens.dimInk);
             g.setFont(uiValueFont());

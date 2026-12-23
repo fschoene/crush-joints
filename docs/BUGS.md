@@ -63,7 +63,7 @@ Remaining gaps, after the additions in `f3c1b2f` and `670ded7`:
 | ID | Problem | Now |
 |----|---------|-----|
 | N1 | Input above about +9 dB drove the curves past their turning point: quieter, then inverted | The boost rounds off towards 0 dBFS before the effects; the IN meter reads after the Input gain |
-| N2, N3, N9 | Old filter and compressor state after Master off/on, a host reset or host bypass; host bypass muted the right channel on mono-to-stereo tracks | Clean start and a 5 ms fade; host bypass uses the same path as Master off |
+| N2, N3, N9 | Old filter and compressor state after Master off/on, a host reset or host bypass; host bypass muted the right channel on mono-to-stereo tracks | A 5 ms fade; the effects keep running unheard while bypassed, and a host reset clears them. Host bypass uses the same path as Master off |
 | N4, m11, m12 | Gain Match depended on the buffer size, could add 60 dB and stepped; Input stepped | Fixed 50 ms window, capped at +24 dB, both ramp |
 | N5 | Tail length 0 | 0.25 s |
 | N6 | CrushClone presets 7 to 10 dB louder than the Legacy ones | Lower Volume in nine presets |
@@ -89,6 +89,15 @@ Remaining gaps, after the additions in `f3c1b2f` and `670ded7`:
 | h1 | Volume exponent and clip ceiling written down twice | Constants in `Master.h` |
 | h2 | `Oversampler` compiled but unused | Not in the build; the file stays for later |
 | h5 | Personal JUCE path in `CMakeLists.txt` | `JUCE_ROOT` or a nearby `JUCE` folder |
+
+Found by Flojo in Reaper on 23 December 2026:
+
+| Problem | Now |
+|---------|-----|
+| Loudness spike when Master goes back on while Gain Match reduces the level (made worse by the clean restart for N2) | The effects and Gain Match keep running unheard while bypassed; Gain Match also starts without a spike after a reset |
+| The old number showed behind the typed one, and typed text was white | Only the typed text is shown, in the ink colour |
+| Three meter boxes turned red on clipping | Only the top one does |
+| MIDI Learn waited without a word when no MIDI reached the track | The footer says so after three seconds |
 
 ### Fixed earlier
 

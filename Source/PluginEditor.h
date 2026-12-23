@@ -59,6 +59,10 @@ private:
     void updateMeters();
     void updateGainMatchLabel();
     void updateMidiLearnHighlight();
+    juce::String getMidiLearnMessage() const;
+
+    static constexpr int kMidiLearnHintTicks = 90;   // 3 s at 30 Hz
+    int midiLearnTicks = 0;
     void updateEditedMarker();
     void showControlMenu(juce::Component& control, const juce::String& parameterID);
     void showValueEntry(juce::Slider& slider);

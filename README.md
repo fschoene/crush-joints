@@ -69,6 +69,16 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/CrushJoints.c
 ```
 
 
+## MIDI Learn
+
+Right-click a knob or switch, choose MIDI Learn and move a controller. The plugin only sees MIDI that
+reaches its own track. An audio track gets none by default. In Reaper:
+
+1. Add a second track, choose your controller as its MIDI input, arm it and turn on record monitoring.
+2. Add a send from it to the track with CrushJoints: audio *None*, MIDI *All*.
+
+If nothing arrives, the plugin says so in its footer after three seconds.
+
 ## Building (MacOS)
 
 ### Prerequisites

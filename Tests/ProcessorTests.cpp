@@ -4,6 +4,7 @@
 
 #include "PluginProcessor.h"
 #include "Common/ValueText.h"
+#include "GUI/ChainStrip.h"
 #include "GUI/PresetBrowser.h"
 #include "GUI/CrushJointsLookAndFeel.h"
 #include "DSP/Distortion.h"
@@ -1866,7 +1867,7 @@ namespace
             const auto bypassed = stream(processor, 9600, 480, sine(120.0f, 0.3f));
             checkClose(bypassed.back(), sine(120.0f, 0.3f)(9599), 1.0e-6f,
                        "Master off passes the input unchanged");
-            stream(processor, 9600, 480, silence);
+            stream(processor, 24000, 480, silence);
             setValue(processor, "master_on", 1.0f);
             check(peakOf(stream(processor, 9600, 480, silence)) < 1.0e-6f,
                   "Master on does not release old filter sound");
@@ -1878,6 +1879,37 @@ namespace
             processor.reset();
             check(peakOf(stream(processor, 9600, 480, silence)) < 1.0e-6f,
                   "a host reset clears the filter");
+        }
+
+        // Gain Match keeps following while the plugin is bypassed, so switching
+        // back on is as loud as before. A first start must not spike either.
+        for (const bool hostBypass : { false, true })
+        {
+            CrushJointsAudioProcessor processor;
+            processor.prepareToPlay(48000.0, 480);
+            setValue(processor, "tube", 1.0f);
+            setValue(processor, "mech", 1.0f);
+            setValue(processor, "amount", 1.0f);
+            setValue(processor, "gain_match", 1.0f);
+            const auto input = sine(220.0f, 0.05f);
+            const auto start = stream(processor, 48000, 480, input);
+            const float steady = rmsOf(start, 43200);
+            check(processor.getGainMatchDb() < -10.0f, "the test setting needs a strong reduction");
+            check(peakOf(start) < 3.0f * steady, "Gain Match starts without a spike");
+
+            if (hostBypass)
+                stream(processor, 48000, 480, input, 0, true);
+            else
+            {
+                setValue(processor, "master_on", 0.0f);
+                stream(processor, 48000, 480, input);
+                setValue(processor, "master_on", 1.0f);
+            }
+
+            const auto back = stream(processor, 9600, 480, input);
+            // During the short fade the untouched input (0.05) is still heard.
+            check(peakOf(back) < 1.02f * juce::jmax(0.05f, peakOf(start, 43200)),
+                  "switching back on has no loudness spike");
         }
 
         // Switching Master must not click: Volume -20 dB against a steady level.
@@ -2201,6 +2233,44 @@ namespace
         cutoffValue->hideEditor(false);
         checkClose(getValue(processor, "cutoff"), 1500.0f, 1.0f, "a word changes nothing");
 
+        // The number underneath must not shine through the typed one.
+        cutoffValue->showEditor();
+        const auto typed = cutoffValue->getCurrentTextEditor()->findColour(juce::TextEditor::textColourId);
+        check(typed.getPerceivedBrightness() < 0.5f, "typed values are dark on light paper");
+        cutoffValue->hideEditor(true);
+
+        // Drag Mech behind Tube: the order changes on release, not before.
+        CrushJoints::ChainStrip* strip = nullptr;
+        visitComponents(*editor, [&strip](juce::Component& component)
+        {
+            if (auto* found = dynamic_cast<CrushJoints::ChainStrip*>(&component))
+                strip = found;
+        });
+        check(strip != nullptr, "the chain strip is found");
+
+        if (strip != nullptr)
+        {
+            const auto mouseAt = [strip](float x)
+            {
+                return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), { x, 15.0f },
+                                        juce::ModifierKeys::leftButtonModifier, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                        strip, strip, juce::Time(), { 60.0f, 15.0f }, juce::Time(), 1, true);
+            };
+
+            strip->mouseDown(mouseAt(60.0f));
+
+            for (float x = 60.0f; x <= 230.0f; x += 10.0f)
+                strip->mouseDrag(mouseAt(x));
+
+            const CrushJoints::ChainOrder expected { Stage::filter, Stage::tube, Stage::mech, Stage::compressor };
+            check(strip->getOrder() == expected, "chips make room while dragging");
+            check(processor.getChainOrder() == CrushJoints::kDefaultChainOrder, "dragging does not change the sound yet");
+            strip->mouseUp(mouseAt(230.0f));
+            check(processor.getChainOrder() == expected, "releasing the chip applies the order");
+            strip->mouseDoubleClick(mouseAt(60.0f));
+            check(processor.getChainOrder() == CrushJoints::kDefaultChainOrder, "double-click restores the order");
+        }
+
         // Gain Match owns the level, so Volume cannot be typed either.
         setValue(processor, "gain_match", 1.0f);
         runEditorTimers(100);
@@ -2254,7 +2324,9 @@ namespace
         };
 
         processor.startMidiLearn("mix");
+        check(! processor.hasReceivedMidi(), "MIDI Learn starts without MIDI");
         sendController(123, 0);
+        check(processor.hasReceivedMidi(), "arriving MIDI is noticed");
         check(processor.getMidiLearnTarget() >= 0 && processor.getMidiCCForParameter("mix") == -1,
               "All Notes Off is not learned");
 

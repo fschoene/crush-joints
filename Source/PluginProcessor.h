@@ -80,6 +80,8 @@ public:
     void startMidiLearn(const juce::String& parameterID);
     void cancelMidiLearn();
     int getMidiLearnTarget() const noexcept;
+    /** True when any MIDI message has arrived since startMidiLearn(). */
+    bool hasReceivedMidi() const noexcept { return midiReceived.load(); }
     juce::String getMidiLearnTargetParameterID() const noexcept;
     int takeLastLearnedCC() noexcept;
     int getMidiCCForParameter(const juce::String& parameterID) const noexcept;
@@ -331,6 +333,7 @@ private:
     std::array<std::atomic<bool>, kNumParameters> midiPending {};
     std::atomic<int> midiLearnTarget { -1 };
     std::atomic<bool> midiMappingChanged { false };
+    std::atomic<bool> midiReceived { false };
     std::atomic<int> lastLearnedCC { -1 };
     std::atomic<int> knobDragMode { 0 };
     std::atomic<bool> yoloRandomize { false };
@@ -350,6 +353,8 @@ private:
     float gainMatchAttack = 0.0f;
     float gainMatchRelease = 0.0f;
     int gainMatchCounter = 0;
+    int gainMatchStartHops = 0;     // left of the quick start after a reset
+    int gainMatchStartLength = 0;
     bool gainMatchWasOn = false;
     std::atomic<float> gainMatchDb { 0.0f };
     std::atomic<std::uint32_t> chainOrderBits { encodeChainOrder(kDefaultChainOrder) };
