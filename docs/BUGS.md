@@ -14,157 +14,18 @@ Severity: **Major** misbehaves or destroys data in a real session, **Medium** an
 
 ## Open
 
-### From the review of December 2026
-
-A review of `feature/preset-browser` (`b905857`). Each item was measured or checked in
-the code; items marked *(read)* were found by reading only.
+None of these block v2. The roadmap lists them under "After v2" or in the backlog.
 
 | ID | Severity | Problem |
 |----|----------|---------|
-| N1 | Major | Input above about +9 dB drives Tube and the compressor past the turning point of their curves: the signal gets quieter, then inverts. The curves are faithful, but the original has no Input knob. The IN meter reads before the knob and shows nothing |
-| N2 | Major | Master off/on keeps the old filter and compressor state: a burst at −1.5 dBFS on silent input |
-| N3 | Medium | `AudioProcessor::reset()` is not overridden, with the same result after a host reset |
-| N4 | Major | Gain Match measures once per host buffer: −1.97 dB at 32 samples, −0.57 dB at 512 for the same 50 Hz sine |
-| N5 | Minor | Tail length is reported as 0; the filter can ring for about 190 ms |
-| N6 | Minor | CrushClone presets are 7 to 10 dB louder than the Legacy ones |
-| N7 | Minor | A 5 kHz sine through full Mech and Tube aliases at −17 dB. Oversampling was left out on purpose |
-| N8 | Major | No macOS deployment target, so a build only runs on the system version it was built on or newer |
-| N9 | Major | Host bypass on a mono-to-stereo track mutes the right channel, and stops MIDI Learn |
-| N10 | Medium | `VST3_CATEGORY`, `VST3_SUBCATEGORY` and `AU_MAIN_COMPONENT_CLASS_NAME` are not JUCE options and are ignored |
-| N11 | Medium | The generated bundle ID contains a space |
-| N12 | Open question | Logic may not list an `aumf` AU with the normal audio effects *(read)* |
-| N13 | Medium | `triggerAsyncUpdate()` on the audio thread for mapped CCs; it can block |
-| N14 | Major | The editor repaints large areas 30 times per second when nothing changes, far more with locked knobs |
-| N15 | Minor | A full redraw takes about 45 ms at 2× |
-| N16 | Medium | Value entry misreads `1,5k` (1 kHz), `1.5` (80 Hz) and `50%` (1.00) |
-| N17 | Major | No `TooltipWindow`, so no tooltip ever appears |
-| N18 | Major | Opening a value box and leaving it writes the rounded value back |
-| N19 | Medium | Locked knobs look disabled and the padlock looks open |
-| N20 | Medium | A/B does not remember the preset name; no mark for edited presets |
-| N21 | Medium | Status and secondary text is small and pale (contrast 1.6 to 3.4) |
-| N22 | Minor | The OUT label is cut to "OU" |
-| N23 | Minor | The Volume value box stays editable while Gain Match disables the knob |
-| N24 | Minor | Factory presets switch Gain Match off, so they cannot be compared at one level |
-| N25 | Minor | The window size is not remembered |
-| N26 | Minor | The duotone filter graph clips at 0 dB, so resonance is invisible |
-| N27 | Minor | The browser's search field keeps the risograph colours in duotone |
-| N28 | Minor | The first chain chip always looks active |
+| N7 | Minor | A 5 kHz sine through full Mech and Tube aliases at −17 dB, like the original. Optional oversampling is a possible later feature |
+| N12 | Open question | Logic may not list an `aumf` AU with the normal audio effects *(not tested, no Logic here)* |
 | N29 | Minor | No undo for Randomize, preset loading and chain reset |
-| N30 | Minor | MIDI Learn is offered on knobs only |
-| N31 | Minor | Mixed wording (PATCH/preset, Randomize/Randomise), no dB units |
-| N32 | Minor | Content is off centre when the host ignores the aspect ratio |
-| N33 | Minor | Meters take the keyboard focus and Space; the closed browser leaves the arrow keys on the preset box *(read)* |
-| N35 | Minor | CI does not run on `feature/**` |
-| N36 | Minor | README lacks macOS security help and the minimum system |
 | N37 | Habit | Editor and processor are about 1,600 lines each |
-| N38 | Habit | No tests for value entry, idle repaints and bypass |
+| h4 | Habit | Hand-maintained parallel lists, see below |
+| h6 | Habit | Some fonts and paths are still created while drawing. The large areas are cached and an idle editor does not draw |
 
-### From the review of 25 November 2026
-
-#### m11. Gain Match can boost up to +60 dB
-
-`PluginProcessor.cpp` (`jlimit(0.001f, 1000.0f, inputRms / mixedRms)`). A narrow filter on
-bright material can push noise/rumble to full scale. Cap the boost (e.g. +24 dB).
-
-#### m12. Input trim and Gain Match gain step per block (zipper noise)
-
-`buffer.applyGain(...)` uses one constant gain per block for Input (±24 dB) and for
-`gainMatchCurrent`. Use a `SmoothedValue` or `applyGainRamp(previous, current)`.
-
-#### m13. Non-parameter edits do not mark the host project dirty
-
-No call to `updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true))`. Chain
-order, locks, MIDI mappings, A/B, knob mode, skin and YOLO changes may be lost on close.
-Separately, `selectProgram`/`saveUserPreset`/`deleteUserPreset` call `updateHostDisplay()`
-with the default flags (parameter info + latency changed), which makes hosts rescan;
-send `withProgramChanged(true)` only.
-
-#### m14. Delete dialog deletes by stale index
-
-`PluginEditor.cpp` (`showDeletePresetDialog`) captures the program index when the dialog
-opens. A host program change or state load while it is open shifts the index. Capture
-the name and resolve it on confirm.
-
-#### m15. Editor preset restored by index; Save overwrites silently
-
-`getStateInformation` stores `currentProgram` as a combined index. On another machine or
-after the library changes, the session shows the wrong user preset name; the Save dialog
-suggests that name and `Presets::saveUserPreset` overwrites a same-name preset without
-confirmation. Store and restore by name; confirm overwrites.
-
-#### m16. Larger-than-prepared blocks allocate on the audio thread
-
-`dryBuffer.makeCopyOf(buffer, true)` is guarded only by a `jassert`. If a host sends more
-samples than `prepareToPlay` announced, it reallocates in `processBlock`. Process in
-chunks of the prepared size or allocate generously.
-
-#### m17. One NaN/Inf permanently silences the filter
-
-`LadderFilter.cpp` keeps NaN in `ic1eq`/`ic2eq`; Master sanitises it to silence until the
-filter is toggled. Sanitise the input or check the state per block.
-
-#### m18. Restored A/B values are not checked for NaN
-
-`setStateInformation` reads `a_*`/`b_*` without `isfinite`, and `jlimit` passes NaN, so
-`applyParameterSnapshot` can push NaN into a parameter from a corrupt session.
-
-#### m19. MIDI Learn robustness
-
-- Learns any CC on any channel, including channel-mode messages (120–127) and transport
-  reset CCs some hosts send.
-- `mapMidiCC` runs as several separate atomic writes on the audio thread while the message
-  thread clears/arms mappings; use compare-exchange on `midiLearnTarget`.
-- Mapped values go through `AsyncUpdater`: not sample-accurate, and not followed in an
-  offline bounce.
-
-#### m20. Preset/A/B apply is not atomic and has no gestures
-
-`applyPreset`/`applyParameterSnapshot` write 14 parameters one by one, so a block can run
-with half the new values (e.g. high drive with the old volume). These writes and
-Randomize's skip begin/end gestures, so hosts in touch/latch may not record them.
-
-#### m21. Unsmoothed changes
-
-Tube/Mech coefficients change once per block (`Distortion.cpp`); chain reorder switches
-instantly (`processBlock` stage loop). May match the original; a short crossfade would
-remove the clicks.
-
-#### m22. Deleting the selected preset loads the previous one
-
-`deleteUserPreset` applies the fallback preset, replacing the current sound as a side
-effect. Consider keeping the parameters and only moving the selection.
-
-### Maintenance
-
-#### h1. Measured constants duplicated across files (drift risk)
-
-The measured ground-truth constants exist in several places that must stay in sync:
-
-- `0.9999` limiter ceiling: `Master.cpp` (`kLimiterCeiling`) and a bare literal in the
-  processor's output clip check.
-- `0.010f` smoothing time: `LadderFilter.cpp`, `Master.cpp`, `Compressor.cpp`
-  (`kAmountSmoothingSeconds`).
-- `2.737` volume law exponent: `Master.cpp` and `Presets.cpp` (`kExponent`).
-- Volume range `[-60, +12]` and input trim range `[-24, +24]`: parameter layout,
-  preset loader, `legacyVolumeToDb` and `Master::setVolume`.
-
-`CutoffCurve::kMinHz/kMaxHz` shows the right pattern — one named constant shared by all
-consumers. Give the other measured constants the same treatment (e.g. a shared
-`MeasuredConstants.h` or constants in `CamelCrusherCoeffs.h`). This grew when the volume
-range moved to −60 dB (`8fef4ad`): four sites now carry the new value.
-
-#### h2. Dead code shipped in the plugin target
-
-- `Source/DSP/Oversampler.cpp/.h` is compiled into the plugin but never used (no
-  oversampling in the signal path). Its comment also says "factor 2 => 4x oversampling" —
-  a JUCE factor of 2 is 2×.
-- `Master::processBlock`'s master-off branch is unreachable from the plugin (the
-  processor bypasses before ever calling `master.processBlock`), and its comment
-  ("output the untouched input") does not match what it copies (the post-trim,
-  post-gain-match dry buffer).
-Delete, or wire up, whichever is intended.
-
-#### h4. Hand-maintained parallel lists in the preset loader/writer
+### h4. Hand-maintained parallel lists in the preset loader/writer
 
 `loadUserPresets` and `writeUserPresets` spell out the same ~17 attributes
 independently; a field added to one side only will silently default on reload. Consider
@@ -173,25 +34,6 @@ as literals across processor, editor and presets (the new `kCurrentParameterIds`
 `kPreBoomParameterIds` tables in `PluginProcessor.cpp` are a first step) — shared
 `constexpr` ID constants would remove the typo/drift risk, and the C-style parameter
 casts could become static_casts with a null-check assert.
-
-#### h5. Hardcoded machine-specific path
-
-`CMakeLists.txt` defaults `JUCE_ROOT` to `/Volumes/WDB/user/flo/JUCE` — a
-machine-specific path baked into the repo. Harmless because it is a cache default that
-CI overrides, but it surprises other checkouts; consider requiring `-DJUCE_ROOT` or an
-environment variable.
-
-#### h6. Allocations and duplicated math in `paint()`
-
-`LevelMeter::paint` re-implements the dB mapping of `getNormalisedLevel()`/
-`getLevelText()` instead of calling them — and the dB readout added in `8fef4ad` is a
-third copy of the same mapping. The paint paths also construct `ColourGradient`/`juce::Font`
-objects per repaint (meters, chain strip chips, editor background). The duotone
-`ModuleFoot` paints add several `juce::Path` objects per 30 Hz frame, and the new skin
-code constructs fonts per paint. Not observable today, but the drawn bar, the readout
-and the screen-reader value can drift apart if one copy of the mapping changes, and the
-allocations add up under animation. Have `paint()` call the accessors and hoist the
-reusable objects/paths.
 
 ---
 
@@ -215,6 +57,40 @@ Remaining gaps, after the additions in `f3c1b2f` and `670ded7`:
 ---
 
 ## Fixed (for reference)
+
+### Fixed on `fix/v2-finish` (December 2026)
+
+| ID | Problem | Now |
+|----|---------|-----|
+| N1 | Input above about +9 dB drove the curves past their turning point: quieter, then inverted | The boost rounds off towards 0 dBFS before the effects; the IN meter reads after the Input gain |
+| N2, N3, N9 | Old filter and compressor state after Master off/on, a host reset or host bypass; host bypass muted the right channel on mono-to-stereo tracks | Clean start and a 5 ms fade; host bypass uses the same path as Master off |
+| N4, m11, m12 | Gain Match depended on the buffer size, could add 60 dB and stepped; Input stepped | Fixed 50 ms window, capped at +24 dB, both ramp |
+| N5 | Tail length 0 | 0.25 s |
+| N6 | CrushClone presets 7 to 10 dB louder than the Legacy ones | Lower Volume in nine presets |
+| N8, N10, N11 | No minimum macOS, ignored category options, a space in the bundle ID | macOS 11, `VST3_CATEGORIES`, `com.rurouniflojo.crushjoints` |
+| N13, m19 | Mapped CCs used an async updater on the audio thread and were not followed offline; channel mode messages could be learned | Applied in the audio block; the host is told from a timer; CC 120–127 are ignored |
+| N14, N15 | Constant repaints of large areas | An idle editor does not repaint; background and panels are cached |
+| N16, N18, N23 | Value boxes misread `1,5k`, `1.5`, `50%`, wrote rounded values back and stayed editable with the Volume knob disabled | Fixed, shared rules in `ValueText.h` |
+| N17 | Tooltips never appeared | They do |
+| N19, N21, N22 | Locked knobs looked disabled, pale text, cut OUT label | Fixed |
+| N20 | A/B forgot the preset name; no mark for edits | Each slot keeps its preset; a dot marks an edited one |
+| N24 | Factory presets switched Gain Match off | Factory presets leave Input and Gain Match alone |
+| N25, N32 | Window size forgotten; content off centre | Saved with the project; centred |
+| N26, N27, N28, N31 | Invisible resonance, wrong search colours, first chip always active, mixed wording | Fixed |
+| N30 | MIDI Learn on knobs only | Also on switches |
+| N33 | Clicks took Space and the arrow keys from the host | Clicks leave the keyboard to the host; Tab still works |
+| N35, N36 | No CI for `feature/**`; no first-start help | Added |
+| N38 | No tests for value entry, idle repaints and bypass | Added |
+| m13 | Non-parameter edits did not mark the project as changed | They do |
+| m14, m15, m22 | Presets deleted and restored by index, silent overwrite, deleting changed the sound | By name, with a question before overwriting; the sound stays |
+| m16, m17, m18 | Oversized blocks allocated; one NaN silenced the filter; NaN in saved A/B slots | Chunked, input cleaned, NaN dropped |
+| m20 | Presets and A/B applied value by value without gestures | One change for the audio thread, complete gestures |
+| m21 | Tube, Mech and chain order changed in steps | They ramp |
+| h1 | Volume exponent and clip ceiling written down twice | Constants in `Master.h` |
+| h2 | `Oversampler` compiled but unused | Not in the build; the file stays for later |
+| h5 | Personal JUCE path in `CMakeLists.txt` | `JUCE_ROOT` or a nearby `JUCE` folder |
+
+### Fixed earlier
 
 - **M1** — positional A/B snapshot corruption on pre/post-Boom states: fixed by
   parameter-ID-keyed, versioned `AB`/`MIDI` state with positional migration. The

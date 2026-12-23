@@ -115,6 +115,7 @@ Project documentation lives in [docs/](docs/):
 - [Architecture](docs/ARCHITECTURE.md) — build, signal chain, parameters, presets, state and editor
 - [Status](docs/STATUS.md) — tests, validation results, known gaps and deviations
 - [Roadmap](docs/ROADMAP.md) — version scope, milestones and idea backlog
+- [Bugs](docs/BUGS.md) — known and fixed problems
 
 This project follows a phased development approach described in the roadmap.
 

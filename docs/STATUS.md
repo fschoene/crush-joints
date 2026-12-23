@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: **2026-11-18**.
+Last updated: **2026-12-23** (`fix/v2-finish`).
 
 A factual snapshot of the repository: build, tests, validation, known gaps and
 deliberate deviations. How the code is organised is in
@@ -17,7 +17,7 @@ deliberate deviations. How the code is organised is in
 | CMake | 4.4.4 |
 | JUCE | 9.0.4, local checkout (not vendored) |
 | Build type | Release |
-| Plugin version | 0.9.0 (the v1.0 checklist is not complete yet) |
+| Plugin version | 0.9.0; the number for the v2 release is not set yet |
 
 A clean build succeeds with no warnings from project sources and produces:
 
@@ -41,17 +41,18 @@ build/CrushJointsProcessorTests_artefacts/Release/CrushJointsProcessorTests
 | Plugin entry point | ✅ working | `createPluginFilter()` present |
 | Processor/buses/state | ✅ working | stereo, mono/mono and mono/stereo; APVTS XML plus program, A/B and locks |
 | Parameter set | ✅ working | 14 parameters, editor attachments bound |
-| Distortion DSP | ✅ implemented | measured 101-entry Tube/Mech tables, Mech → Filter → Tube |
+| Distortion DSP | ✅ implemented | measured 101-entry Tube/Mech tables, Mech → Filter → Tube, 10 ms ramps |
 | Filter DSP | ✅ implemented | 2-pole low-pass, Q = 1 + 6·Res, original cutoff curve, 10 ms ramps; the original's output limiter is missing |
 | Compressor DSP | ✅ implemented | measured model; Phat = instant detector |
-| Master DSP | ✅ implemented | mix, volume, full bypass, ±0.9999 clip, 10 ms ramps, NaN/Inf cleanup |
-| Oversampling | ⚠️ not in path | deliberate: matches the original, keeps the dry/wet path latency-free |
+| Master DSP | ✅ implemented | mix, volume, ±0.9999 clip, 10 ms ramps, NaN/Inf cleanup; bypass with a 5 ms fade and a clean restart |
+| Input and Gain Match | ✅ implemented | the Input boost cannot fold the signal over; Gain Match works the same at every buffer size, up to +24 dB |
+| Oversampling | ⚠️ not included | deliberate: matches the original, keeps the dry/wet path latency-free |
 | Factory presets | ✅ working | Default + 20 Legacy/Original + 11 CrushClone, grouped |
-| User presets | ✅ working | save, overwrite, delete; XML in user app data |
+| User presets | ✅ working | save, overwrite, delete, favourites, import/export; XML in user app data |
 | Program API | ✅ working | factory-only host program list; combined factory + user list in the editor; host current program follows the last factory preset when a user preset is active |
-| A/B comparison | ✅ working | processor snapshots; A/B and copy in the editor |
-| GUI shell | ⚠️ partial | two switchable skins (risograph/duotone), labels, readout, reset, locks, resizing, bypass dimming, gain staging, segmented meters, knob modes/MIDI Learn, safe Randomize with YOLO mode, CHAIN strip, activity strips, tab order, focus rings and accessibility labels; full screen-reader validation is still pending |
-| Host validation | ✅ Reaper + validators | pluginval and auval pass; Reaper manual pass covers automation, presets, reload, A/B and bypass. Logic not installed |
+| A/B comparison | ✅ working | processor snapshots with their preset name; A/B and copy in the editor |
+| Editor | ✅ working | two skins, preset browser, value entry, locks, resizing with a saved size, meters, knob modes, MIDI Learn on knobs and switches, safe Randomize with YOLO mode, chain strip, activity strips, tooltips, keyboard access. A full screen-reader pass is still open |
+| Host validation | ✅ Reaper + validators | see below. Logic is not installed |
 
 ## 3. Tests and validation
 
@@ -71,32 +72,33 @@ switch-on), master clipping/bypass/mix/smoothing and the preset bank
 including the legacy conversion. `CrushJointsProcessorTests` covers A/B
 switching and copying, bus layouts, programs, state round-trip, user presets,
 randomize locks plus the safe and YOLO ranges, the signal-chain order, the
-input/output meters with clip
-indicators, gain staging, MIDI learn mapping/state, the knob drag mode and
-custom stage orders.
+input/output meters with clip indicators, gain staging, MIDI Learn, the knob
+drag mode, custom stage orders, bypass and reset, equal output at different
+block sizes, the Input limit, preset selection by name, value entry, and the
+editor (no repaints while idle, saved size, centring).
 
 ### Validation results
 
 | Check | Result |
 |-------|--------|
 | Clean CMake configure/build | ✅ macOS arm64, no source warnings |
-| Standalone launch | ✅ 6 s, no crash |
-| `auval -v aumf CJTS Rflo` | ✅ `AU VALIDATION SUCCEEDED` |
-| pluginval 2.0.0-beta3, VST3, strictness 5 | ✅ in-process and out-of-process |
-| pluginval 2.0.0-beta3, VST3, strictness 10 | ✅ fuzzing, thread safety, state, automation, bus layouts, Steinberg validator |
-| pluginval 2.0.0-beta3, AU, strictness 5 and 10 | ✅ (see warning note) |
-| Reaper manual pass | ✅ automation, factory/user presets, project reload, A/B slots, master bypass |
-| MIDI Learn and preset browser in Reaper | ✅ tried by hand, working |
+| `auval` | ✅ `AU VALIDATION SUCCEEDED` |
+| pluginval 2.0.0-beta3, VST3 and AU, strictness 10 | ✅ (see warning note) |
+| Reaper 7.86, scripted (VST3) | ✅ load, parameters, Cutoff automation, project save and reload, editor window |
+| Reaper offline renders | ✅ identical at 64, 512 and 2048 samples without automation; identical after a reload; bypass and Master off return the input unchanged |
+| MIDI Learn and preset browser in Reaper | ✅ tried by hand before the finishing touches; a second look is open |
 | Logic Pro, AU | ⬜ not installed on the development machine |
-| CPU / latency / buffer sizes | ✅ see below |
-| Cross-platform build | 🟡 Windows/Linux CI jobs added | built and pluginval-tested on CI, not tested on real hardware |
-| CI workflows | 🟡 added | `.github/workflows/`; first GitHub run pending |
+| Windows/Linux | 🟡 CI jobs build and run pluginval; not tested on real hardware |
 
-CPU benchmark (`tools/analysis/benchmark_cpu.py`, Apple M4, 20 s stereo, all
-modules on, hot setting): 0.1 % of one core at 44.1 and 48 kHz for block sizes
-64–1024 (about 1200× realtime), and 0.1 % at 96 kHz (about 700×). pluginval
-reports zero latency and zero tail. There is no oversampling, so the load does
-not scale with a quality factor.
+With automation, renders differ slightly between buffer sizes: parameters are read
+once per block, so a larger block follows a moving curve in larger steps.
+
+The `auval` and AU pluginval runs used a copy of the build with its own name and
+code, so the installed plugin was not replaced.
+
+CPU load of the whole processor (Apple M4, stereo, all modules, Mix and Gain Match
+on): 0.08 to 0.12 % of one core at 48 kHz and 0.16 to 0.19 % at 96 kHz, for blocks
+of 32 to 1024 samples. Latency is zero.
 
 pluginval's AU validation logs `Current program is -1` as a warning. The value
 comes from the host-side AU wrapper reading `kAudioUnitProperty_PresentPreset`;
@@ -133,18 +135,17 @@ Ordered roughly by impact. "Measured" items come from
    limits to 1.4). It matters for hot, resonant settings, where random A/B tests
    differ by up to about −7 dB RMS; most settings agree to better than −45 dB.
    See [MEASUREMENTS.md](MEASUREMENTS.md) §5.
-1. **Host validation is not complete.** Reaper (VST3/AU) and the validators
-   pass. Logic Pro is not installed here, so the AU has not been checked in
-   Logic and the "two DAWs" release criterion is still open.
+1. **One DAW only.** Reaper on macOS is the test platform for v2. Logic may not
+   list the AU with the normal audio effects because it takes MIDI
+   ([BUGS.md](BUGS.md), N12). A second DAW comes after v2.
 2. **No oversampling.** This matches the original and keeps the dry/wet path
    latency-free, but high Mech settings can alias like the original. The
-   `Oversampler` wrapper exists for a future optional mode.
-3. **GUI feature gaps.** The two skins, input/output meters, MIDI Learn, the
-   Linear/Circular knob menu, keyboard navigation/focus rings and accessibility
-   labels are implemented. Full screen-reader validation is still manual. The
-   duotone activity strips are lightweight 30 Hz visualisations, not FFT or
-   OpenGL scopes; they can be simplified further if a host profile shows a
-   cost.
+   `Oversampler` wrapper stays in the repository, outside the build, for a
+   possible optional mode after v2.
+3. **Input gain (deliberate).** The original has no Input knob, and its curves
+   turn around above 0 dBFS: more level gets quieter, then inverted. The Input
+   boost therefore rounds off towards 0 dBFS before the effects. Signals that
+   are already hotter without the boost behave like the original.
 4. **Randomize is safe by default.** The default ranges and joint limits
    deliberately avoid extreme settings; right-click the Randomize button to
    enable YOLO mode with the original unconstrained behaviour.
@@ -158,12 +159,11 @@ Ordered roughly by impact. "Measured" items come from
    shape when the compressor is switched on (within a few percent).
 7. **Format coverage.** Only VST3, AU and Standalone are built; there is no
    CLAP, LV2 or AAX target.
-8. **No CI.** Build and validators are run manually. The GPLv3 `LICENSE` file is
-   present.
-9. **User presets are a single XML bank.** The preset menu cascades by bank and
-   offers search, shared favourites and XML import/export; there is no sorting
-   UI and no `.fxp`/`.fxb` import. Unreadable files are ignored, leaving the
-   factory bank available.
+8. **CrushClone presets are quieter than in CrushClone (deliberate).** Nine of
+   them have a lower Volume, so they sit near the Legacy bank.
+9. **User presets are a single XML bank.** There is no sorting and no
+   `.fxp`/`.fxb` import. An unreadable library is moved aside, and the factory
+   bank stays available.
 10. **Preset conversion uses measured laws.** The 20 raw values match the
     original `.fxb`; cutoff uses the original knob curve and volume the measured
     `knob^2.737` law. Factory and user presets load correctly in Reaper.
@@ -185,7 +185,7 @@ Ordered roughly by impact. "Measured" items come from
 
 ```sh
 rm -rf build
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DJUCE_ROOT=/path/to/JUCE
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DJUCE_ROOT=/path/to/JUCE  # optional, see README
 cmake --build build --config Release -j8
 ./build/CrushJointsTests_artefacts/Release/CrushJointsTests
 ./build/CrushJointsProcessorTests_artefacts/Release/CrushJointsProcessorTests

@@ -8,8 +8,8 @@ How CrushJoints is built today. Measured behaviour of the original is in
 
 JUCE (C++17) was chosen over NIH-plug, iPlug2 and DPF because:
 
-- it provides the DSP building blocks the project needs (`IIR`,
-  `StateVariableTPTFilter`, `Oversampling`, `SmoothedValue`, `AudioBuffer`);
+- it provides the audio building blocks the project needs (`SmoothedValue`,
+  `AudioBuffer`, parameters and state);
 - it covers VST3, AU, AAX and Standalone from one codebase with mature CMake
   support (`juce_add_plugin`);
 - the GUI is native, with no web runtime;
@@ -32,6 +32,7 @@ crush-joints/
 │   ├── MEASUREMENTS.md             # measured behaviour of the original (ground truth)
 │   ├── ARCHITECTURE.md             # this file
 │   ├── STATUS.md                   # current state, tests, validation, gaps
+│   ├── BUGS.md                     # known and fixed problems
 │   └── ROADMAP.md                  # versions, milestones and backlog
 ├── tools/analysis/                 # black-box harness for the original plugin
 ├── Tests/
@@ -41,24 +42,25 @@ crush-joints/
     ├── PluginProcessor.h/.cpp      # APVTS, presets, signal chain, plugin entry
     ├── PluginEditor.h/.cpp         # native JUCE editor
     ├── GUI/
-    │   ├── CrushJointsLookAndFeel.h/.cpp  # dark blue / yellow theme
+    │   ├── CrushJointsLookAndFeel.h/.cpp  # draws both skins
     │   ├── ChainStrip.h/.cpp              # draggable stage-order strip
     │   ├── KnobSlider.h                   # rotary slider with right-click menu
     │   ├── LevelMeter.h/.cpp              # input/output peak meters
-    │   ├── PresetSelector.h               # preset combo with the cascading menu
+    │   ├── PresetSelector.h               # preset combo that opens the browser
     │   ├── PresetBrowser.h/.cpp           # preset dropdown: banks, search, favourites
     │   └── LockButton.h/.cpp              # padlock button for randomize locks
     ├── DSP/
     │   ├── Distortion.h/.cpp       # Tube + Mech waveshapers
     │   ├── LadderFilter.h/.cpp     # 2-pole resonant low-pass (historical name)
     │   ├── Compressor.h/.cpp       # measured one-knob compressor + Phat
-    │   ├── Oversampler.h/.cpp      # 4x wrapper, not in the current path
+    │   ├── Oversampler.h/.cpp      # not in the build, kept for later
     │   └── Master.h/.cpp           # mix, volume, hard clip
     └── Common/
         ├── CamelCrusherCoeffs.h/.cpp  # 101-entry distortion tables (reverse-camel)
         ├── ChainOrder.h               # stage enum, default order and encoding
         ├── CutoffCurve.h/.cpp         # original cutoff knob curve
-        └── Presets.h/.cpp             # factory, CrushClone and user presets
+        ├── Presets.h/.cpp             # factory, CrushClone and user presets
+        └── ValueText.h                # reads typed values
 ```
 
 The harness in `tools/analysis/` is not part of the plugin build. The original
@@ -67,15 +69,18 @@ plugin is not in the repository.
 ## 3. Build system
 
 - `cmake_minimum_required(VERSION 3.22)`; C++17.
-- JUCE is not fetched automatically. `JUCE_ROOT` must point at a JUCE checkout
-  (tested with JUCE 9.0.4).
+- JUCE is not fetched automatically. `JUCE_ROOT` (CMake or environment variable)
+  points at a JUCE checkout; without it, a `JUCE` folder next to or one level
+  above the repository is used (tested with JUCE 9.0.4).
+- The minimum system is macOS 11 (`CMAKE_OSX_DEPLOYMENT_TARGET`).
 - `juce_add_plugin(CrushJoints …)` produces **VST3**, **AU** and **Standalone**
   on macOS. There is no CLAP, LV2 or AAX target.
 - Plugin metadata: plug-in code `CJTS`, manufacturer name `rurouni flojo`,
   4-character manufacturer code `Rflo` (AU requires at least one uppercase),
-  VST3 category `Fx` / subcategory `Filter`. The AU is a music effect
+  bundle ID `com.rurouniflojo.crushjoints`, VST3 categories
+  `Fx`, `Distortion`, `Dynamics` and `Filter`. The AU is a music effect
   (`aumf`) because MIDI input is enabled for MIDI Learn. The project version is
-  `0.9.0` while the v1.0 checklist is incomplete.
+  `0.9.0` until the v2 release sets a new one.
 - Compile definitions: `JUCE_WEB_BROWSER=0`, `JUCE_USE_CURL=0`,
   `JUCE_STRICT_MODE=1`, `JUCE_VST3_CAN_REPLACE_VST2=0`. The plugin accepts MIDI
   input for controller learn (`NEEDS_MIDI_INPUT TRUE`).
@@ -105,8 +110,8 @@ renderer used by `tools/analysis/compare_clone.py` and
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and push to `main` or
-`research`. The macOS arm64 job builds Release, runs both test suites, `auval`
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`,
+`research`, `v2`, `fix/**` and `feature/**`. The macOS arm64 job builds Release, runs both test suites, `auval`
 and pluginval strictness 5. Windows x64 and Linux x64 build the VST3, run both
 test suites and pluginval; those jobs run on pushes to `main` and manual
 dispatches rather than every PR, so a second platform cannot block unrelated
@@ -135,7 +140,9 @@ Stereo input with mono output is rejected.
 
 ```
 Audio In
+  → Input gain (its boost rounds off towards 0 dBFS)
   → [reorderable: Mech, Filter, Tube, Compressor]
+  → Gain Match (optional)
   → Master (mix + volume + hard clip)
   → Audio Out
 ```
@@ -151,29 +158,33 @@ last. The order is stored per preset and per A/B snapshot.
 
 `CrushJointsAudioProcessor::processBlock`:
 
-1. Activates `ScopedNoDenormals`.
-2. If Master is off, handles MIDI learn/mapped controllers, updates the meters
-   and returns immediately: trim, effects, volume and clipping are bypassed.
-3. Applies the global Input gain (both the wet chain and the dry side of Mix).
-4. Handles incoming MIDI CCs: learns a mapping when armed, otherwise applies the
-   mapped CC to its parameter through an async update on the message thread.
-5. Reads the APVTS parameters and pushes them into the DSP objects.
-6. If Mix is below 100 %, copies the post-input-gain signal into a pre-allocated
-   dry buffer.
-7. Walks the stored chain order and calls `distortion.processMech`,
-   `filter.processBlock`, `distortion.processTube` or
-   `compressor.processBlock` for each stage.
-8. If Gain Match is on, compares the input RMS with the mixed dry/wet RMS and
-   applies a slow correction to both branches before Master. Master Volume is
-   ignored while Gain Match is on.
-9. Calls `master.processBlock` for Mix, Volume (unless Gain Match is on), the
-   ±0.9999 clip and NaN/Inf sanitation.
+1. Copies a mono input to both channels of a stereo output.
+2. Handles MIDI CCs, also while bypassed: learns a mapping when armed, otherwise
+   uses the mapped value from this block on. Nothing on the audio thread waits or
+   posts messages; a 30 Hz timer passes the change on to the parameter and the
+   host. In an offline render the parameter is set directly. CC 120–127 are ignored.
+3. Reads all parameters once per block. A preset or A/B switch arrives as one
+   change.
+4. Bypass (Master off or the host's bypass) fades over 5 ms to the untouched input.
+   Coming back starts from a clean state, without old filter or compressor tails.
+5. Works in chunks no larger than the prepared buffers. Broken samples (NaN, Inf)
+   are removed at the input.
+6. Applies the Input gain with a 10 ms ramp, to the wet and the dry side. On the wet
+   side the boost rounds off from 0.7 towards 0 dBFS, because the original's curves
+   turn around above it. The IN meter reads the level after the gain and before
+   this limit.
+7. Runs the stages in the stored order. An order change fades out and in over 5 ms.
+8. If Gain Match is on, compares the raw input with the mixed signal over a 50 ms
+   window, updated every 32 samples whatever the buffer size. The correction ramps
+   and stays between −60 and +24 dB. Master Volume is ignored while it is on.
+9. `master.processBlock` applies Mix, Volume, the ±0.9999 clip and NaN/Inf cleanup.
+
+`reset()` clears all of this state, and the reported tail is 0.25 s for the filter.
 
 The order and the module behaviour are measured; see
 [MEASUREMENTS.md](MEASUREMENTS.md) §7. `tube_on` bypasses both distortion
 stages; the filter and compressor have their own switches. There is no
-oversampling in the path (matching the original); the `Oversampler` wrapper is
-unused.
+oversampling, which matches the original.
 
 ## 5. Parameters
 
@@ -211,11 +222,11 @@ Notes:
   sends an arbitrary normalised value, which pluginval and DAW automation
   expect.
 - A/B comparison is a processor-level pair of snapshots of all 14 normalised
-  values. Switching captures the current parameters and applies the other
-  snapshot through `setValueNotifyingHost`, so the host sees the change. DSP
+  values, each with its preset name and stage order. Switching captures the
+  current parameters and applies the other snapshot through `setValueNotifyingHost`, so the host sees the change. DSP
   classes hold no A/B state.
 - Right-clicking a knob opens a menu with Linear/Circular drag mode and MIDI
-  Learn/clear actions. The drag mode applies to all knobs and is stored in the
+  Learn/clear actions; switches offer MIDI Learn. The drag mode applies to all knobs and is stored in the
   plugin state.
 - The CHAIN strip above the modules shows the four effect stages in processing
   order and Master pinned last. Drag a chip to reorder; double-click resets the
@@ -234,11 +245,14 @@ Notes:
   `getNumUiPrograms()`, `getCurrentUiProgram()` and `selectProgram()`. It puts
   Default at the top outside the groups, then displays Legacy/Original,
   CrushClone and User, mapping combo IDs back to combined indices.
-- `saveUserPreset(name)` captures the 12 values and appends or overwrites a user
+- `saveUserPreset(name)` captures the current values and appends or overwrites a user
   preset with the same name (case-insensitive); it returns the combined index or
   −1. Renaming is available through the host API.
 - `deleteUserPreset(index)` only accepts user presets; deleting the active
-  program falls back to the previous one.
+  one keeps the current sound.
+- Factory presets leave Input and Gain Match as they are, so they can be compared at
+  one level. User presets store both.
+- The preset box shows a dot when the settings differ from the loaded preset.
 - Factory presets cannot be renamed or deleted.
 - Favourites are preset names stored as `FAVOURITE` elements in the same
   library file and written under the same lock (`setFavourite`,
@@ -272,32 +286,36 @@ Notes:
 
 `getStateInformation`/`setStateInformation` serialise the APVTS tree plus:
 
-- `currentProgram` (editor combined index),
+- `presetName` (the selected preset) and `currentProgram` (its index, for older
+  versions),
+- `editorWidth`,
 - `hostProgram` (last factory index exposed to the host),
 - `knobDragMode`,
 - `yoloRandomize`,
 - `uiStyle`,
 - a `CHAIN` child tree with the current stage order,
 - a versioned `AB` child tree with parameter-ID-keyed snapshots, their stage
-  orders and the active slot (positional v1/v2 states are migrated),
+  orders, preset names and the active slot (positional v1/v2 states are migrated),
 - a `LOCKS` child tree with the seven randomize lock flags,
 - a versioned `MIDI` child tree with the CC number assigned to each parameter
   by ID.
 
-On restore the stored parameter values are authoritative. `currentProgram` is
-clamped to the combined editor list if the user bank changed; `hostProgram` is
-clamped to the stable factory bank. Legacy state without an
+On restore the stored parameter values are authoritative. The
+selected preset is found by its name; if it is missing, no other preset takes its
+place. `hostProgram` is clamped to the stable factory bank. Changes that are not
+parameters tell the host that the project has changed. Legacy state without an
 `AB` child initialises both slots from the restored parameters; missing lock
 flags default to unlocked.
 
 ## 7. Editor
 
 Native JUCE components with an 860×440 design resolution, scaled as one
-`AffineTransform` from 80 % to 150 %.
+`AffineTransform` from 80 % to 150 %. The size is saved with the project, and the
+content stays centred when the host ignores the aspect ratio.
 
 ### Layout and skins
 
-- Header: wordmark, A/B label and slots, copy, Patch label, preset combo,
+- Header: wordmark, A/B label and slots, copy, Preset label, preset combo,
   Save/Delete, Style and Randomize. The preset combo (`PresetSelector`) keeps a
   flat item list for its label and arrow keys, but opening it shows
   `PresetBrowser` in a `PresetBrowserPopup`: a transparent layer over the
@@ -329,10 +347,11 @@ Native JUCE components with an 860×440 design resolution, scaled as one
 
 ### Controls and state
 
-- Knobs use `RotaryHorizontalVerticalDrag` without a built-in text box; each
+- Knobs use the Linear or Circular drag style without a built-in text box; each
   knob has an uppercase label, a padlock and a separate value label. The value
   label is updated from `Slider::onValueChange`, so host automation and presets
-  stay in sync. Clicking a value box opens a text editor for typing a value;
+  stay in sync. Clicking a value box opens a text editor for typing a value
+  (`1,5k`, `1.5` and `50%` work; a value that was only looked at stays exact);
   double-click resets to the parameter default, and the right-click menu also
   provides Type value…, Linear/Circular drag and MIDI Learn.
 - On/off and Phat are `AnimatedToggleButton`s drawn as two-position switches;
@@ -340,9 +359,9 @@ Native JUCE components with an 860×440 design resolution, scaled as one
   variant.
 - Switching a module off dims its knobs, labels, values, locks and foot strip
   and draws a hatch (risograph) or halftone wash (duotone) over the panel; the
-  On switch stays bright. Master off dims all modules. A locked parameter is
-  dimmed and its padlock is filled, but remains adjustable.
-- MIDI Learn draws a pulsing accent ring around the armed knob and shows
+  On switch stays bright. Master off dims all modules. A locked parameter
+  keeps its look and shows a closed padlock.
+- MIDI Learn draws a pulsing accent ring around the armed control and shows
   `MIDI learn: move a CC` in the footer. The learned CC is confirmed in the
   footer.
 - YOLO Randomize is drawn as a hazard-striped button and reported as `YOLO` in
@@ -352,15 +371,15 @@ Native JUCE components with an 860×440 design resolution, scaled as one
   sits at the bottom, and clicking the meter clears both clip indicators.
 - The duotone foot strips show live module activity: an input scope, the
   Tube/Mech transfer curve, the cutoff/resonance response, compressor gain
-  reduction and output density. The distortion strip draws both drive
-  contributions at once: Tube adds a high-frequency ripple to the transfer
-  curve, while Mech draws a progressively harder dashed curve. Master dot
+  reduction and output density. The distortion strip draws the real curves:
+  Mech dashed, Mech and Tube together solid. Master dot
   brightness is scaled by Mix. The processor publishes a lock-free input-scope
   ring, compressor reduction and the existing meter peaks; the editor’s 30 Hz
-  timer advances a phase and repaints only those strips. The risograph strips
+  timer repaints a strip only when its content has changed. Background and panels are
+  cached images, so an idle editor does not draw at all. The risograph strips
   are static tick rulers.
 - Every interactive control is in an explicit tab order, gets a visible focus
-  ring, and has an accessibility title/description. The custom level meters
+  ring when reached with Tab (a click leaves the keyboard to the host), and has an accessibility title/description. The custom level meters
   expose a progress-bar value; the chain strip exposes its order and supports
   keyboard reordering (left/right select, up/down move).
 - All controls use `SliderAttachment`/`ButtonAttachment`, so changes are
@@ -382,6 +401,7 @@ Each DSP class follows the same pattern:
 
 `Distortion` looks up the 101-entry tables with linear interpolation, so
 automation is smooth while integer knob positions match the measured curves.
+Tube and Mech changes ramp over 10 ms.
 `Compressor` contains the measured model. `Master` applies the dry/wet blend, the measured
 volume law with 10 ms knob-domain ramps, the ±0.9999 clip and NaN/Inf
 sanitation.
@@ -397,8 +417,9 @@ bank including the legacy conversion.
 
 `Tests/ProcessorTests.cpp` (`CrushJointsProcessorTests`) covers A/B switching
 and copying, bus layouts, programs, state round-trip, user presets, randomize
-locks, the signal-chain order, meters, gain staging, MIDI learn mapping/state,
-the knob drag mode and custom stage orders.
+locks, the signal-chain order, meters, gain staging, MIDI Learn, the knob drag
+mode, custom stage orders, bypass and reset, different block sizes, the Input
+limit, value entry and the editor.
 
 ```sh
 ./build/CrushJointsTests_artefacts/Release/CrushJointsTests

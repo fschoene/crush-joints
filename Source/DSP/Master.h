@@ -20,6 +20,9 @@ namespace CrushJoints
         // Measured master-volume law: linear gain = knob ^ 2.737.
         static constexpr float kVolumeExponent = 2.737f;
 
+        // Measured on the original: a hard clip at +/-0.9999 after volume and mix.
+        static constexpr float kLimiterCeiling = 0.9999f;
+
         Master();
         ~Master();
 

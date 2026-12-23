@@ -16,7 +16,7 @@ from the code review of December 2026.
 | Version | Status | Summary |
 |---------|--------|---------|
 | **Version 1** | Complete, released together with v2 | Faithful CamelCrusher clone: DSP chain, original 20-program bank, CrushClone presets, user presets, mono/stereo, A/B, resizable editor |
-| **Version 2** | Features complete, finishing touches in progress | Meters, gain staging, reorderable chain, MIDI Learn, two skins, safe Randomize, accessibility, preset browser |
+| **Version 2** | Complete except for a last look in Reaper and the version number | Meters, gain staging, reorderable chain, MIDI Learn, two skins, safe Randomize, accessibility, preset browser |
 | **After v2** | Planned | Checks and decisions that need other hosts or more measurements |
 | **Version 3** | Not started | New sound shaping, starting with a dynamic de-mud EQ |
 
@@ -54,21 +54,22 @@ Version 1 only had the 0.9.0 pre-release tag. Its two open points moved to
 
 ### Finishing touches
 
-From the December 2026 review and the older open entries in BUGS.md.
+From the December 2026 review and the older open entries in BUGS.md. All done on
+`fix/v2-finish`.
 
 **Editor**
 
-- [ ] Stop the constant repaints and cache the background (N14, N15).
-- [ ] Show tooltips (N17).
-- [ ] Value boxes: never change a value that was only looked at, understand
+- [x] Stop the constant repaints and cache the background (N14, N15).
+- [x] Show tooltips (N17).
+- [x] Value boxes: never change a value that was only looked at, understand
       `1,5k`, `1.5` and `50%`, and follow the disabled Volume knob
       (N16, N18, N23).
-- [ ] Readable text contrast, the full OUT label, a closed padlock and no
+- [x] Readable text contrast, the full OUT label, a closed padlock and no
       dimming for locked knobs (N19, N21, N22).
-- [ ] Remember the window size and keep the content centred (N25, N32).
-- [ ] Visible filter resonance, skin colours in the search field, a neutral
+- [x] Remember the window size and keep the content centred (N25, N32).
+- [x] Visible filter resonance, skin colours in the search field, a neutral
       chain strip, consistent wording and dB units (N26, N27, N28, N31).
-- [ ] MIDI Learn on switches (N30) and keyboard focus that leaves Space and the
+- [x] MIDI Learn on switches (N30) and keyboard focus that leaves Space and the
       arrow keys to the host (N33).
 
 **Audio**
@@ -77,7 +78,7 @@ From the December 2026 review and the older open entries in BUGS.md.
       (N2, N3, N9), and a correct tail length (N5).
 - [x] Gain Match that does not depend on the buffer size, is capped and does
       not step (N4, m11, m12).
-- [ ] Input gain that cannot fold the signal over, with a meter that shows the
+- [x] Input gain that cannot fold the signal over, with a meter that shows the
       overload (N1).
 - [x] Survive invalid samples and oversized blocks (m16, m17).
 - [x] Smooth Tube, Mech and chain-order changes (m21).
@@ -86,35 +87,36 @@ From the December 2026 review and the older open entries in BUGS.md.
 
 **Presets and project state**
 
-- [ ] Tell the host about changes that are not parameters (m13).
-- [ ] Follow user presets by name, confirm overwriting, and keep the sound when
+- [x] Tell the host about changes that are not parameters (m13).
+- [x] Follow user presets by name, confirm overwriting, and keep the sound when
       the selected preset is deleted (m14, m15, m22).
-- [ ] A/B slots that remember their preset, and a mark for edited presets (N20).
-- [ ] Apply presets and A/B in one step, with automation gestures (m18, m20).
-- [ ] Even out the loudness of the CrushClone presets and keep Gain Match on
+- [x] A/B slots that remember their preset, and a mark for edited presets (N20).
+- [x] Apply presets and A/B in one step, with automation gestures (m18, m20).
+- [x] Even out the loudness of the CrushClone presets and keep Gain Match on
       while browsing factory presets (N6, N24).
 
 **Build and release**
 
-- [ ] Minimum macOS version, correct plugin category and a valid bundle ID
+- [x] Minimum macOS version, correct plugin category and a valid bundle ID
       (N8, N10, N11).
-- [ ] CI for feature branches and first-start help in the README (N35, N36).
-- [ ] Shared constants and no machine-specific path (h1, h5). The unused
+- [x] CI for feature branches and first-start help in the README (N35, N36).
+- [x] Shared constants and no machine-specific path (h1, h5). The unused
       `Oversampler` stays out of the plugin build (h2).
 
 ### Definition of done for v2
 
 Reaper on macOS is the only host available, so it is the test platform for v2.
 
-- [ ] Every finishing touch above is done or moved to a later section.
-- [ ] Offline tests cover the fixed problems and pass without warnings.
-- [ ] `pluginval` strictness 10 (VST3 and AU) and `auval` pass.
-- [ ] Reaper: load, automation, MIDI Learn, bypass, project save and reload, and
+- [x] Every finishing touch above is done or moved to a later section.
+- [x] Offline tests cover the fixed problems and pass without warnings.
+- [x] `pluginval` strictness 10 (VST3 and AU) and `auval` pass.
+- [x] Reaper, scripted: load, automation, bypass, project save and reload, and
       an offline render that matches at different buffer sizes.
 - [x] Reaper: MIDI Learn and the preset browser tried by hand and working
       (before the finishing touches).
-- [ ] Reaper: a short second look at both after the finishing touches.
-- [ ] README, STATUS and ARCHITECTURE match the code.
+- [ ] Reaper: a short second look at both, and at the editor, after the
+      finishing touches.
+- [x] README, STATUS and ARCHITECTURE match the code.
 - [ ] Version number set for the release.
 
 ## After v2
@@ -130,7 +132,7 @@ Work that needs another host, another system or more measurements.
       ([MEASUREMENTS.md](MEASUREMENTS.md) §5).
 - [ ] Screen-reader pass.
 - [ ] Code upkeep: one table for preset attributes and parameter IDs (h4), and
-      smaller editor and processor files (N37).
+      smaller editor and processor files (N37). Fewer allocations while drawing (h6).
 
 ## Version 3 — planned sound shaping (not started)
 

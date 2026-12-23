@@ -7,12 +7,8 @@ namespace CrushJoints
 {
     namespace
     {
-        // Measured on the original: a hard clip at +/-0.9999 after volume and mix.
-        constexpr float kLimiterCeiling = 0.9999f;
-
         // Measured on the original: a 10 ms linear ramp of the knob value.
         constexpr float kSmoothingSeconds = 0.010f;
-
 
         float knobFromDecibels(float volumeDb) noexcept
         {
@@ -146,10 +142,10 @@ namespace CrushJoints
             {
                 float sample = channelData[i];
 
-                if (sample > kLimiterCeiling)
-                    sample = kLimiterCeiling;
-                else if (sample < -kLimiterCeiling)
-                    sample = -kLimiterCeiling;
+                if (sample > Master::kLimiterCeiling)
+                    sample = Master::kLimiterCeiling;
+                else if (sample < -Master::kLimiterCeiling)
+                    sample = -Master::kLimiterCeiling;
 
                 if (! std::isfinite(sample))
                     sample = 0.0f;

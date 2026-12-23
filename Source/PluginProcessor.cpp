@@ -776,7 +776,7 @@ void CrushJointsAudioProcessor::updateMeterLevels(float inputBlockPeak,
     if (inputBlockPeak >= 1.0f)
         inputClipped.store(true);
 
-    if (outputBlockPeak >= 0.9999f)
+    if (outputBlockPeak >= CrushJoints::Master::kLimiterCeiling)
         outputClipped.store(true);
 }
 
