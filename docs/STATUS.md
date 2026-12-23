@@ -87,7 +87,7 @@ editor (no repaints while idle, saved size, centring).
 | Reaper 7.86, scripted (VST3) | ✅ load, parameters, Cutoff automation, project save and reload, editor window |
 | Reaper offline renders | ✅ identical at 64, 512 and 2048 samples without automation; identical after a reload; bypass and Master off return the input unchanged |
 | Preset browser and value entry in Reaper | ✅ tried by hand on 23 December 2026 |
-| MIDI Learn in Reaper | ✅ scripted: a controller on the plugin's own track and one sent from a second track. By hand it did not work on 23 December 2026, probably because no MIDI reached the track; to be tried again |
+| MIDI Learn in Reaper | ✅ by hand with a controller on 23 December 2026: the track needs a MIDI input and must be armed. Scripted: also with MIDI sent from a second track |
 | Master off and on with Gain Match in Reaper | ✅ scripted render without a loudness spike |
 | Logic Pro, AU | ⬜ not installed on the development machine |
 | Windows/Linux | 🟡 CI jobs build and run pluginval; not tested on real hardware |
