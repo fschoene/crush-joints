@@ -2024,18 +2024,18 @@ namespace
 
         // Blocks larger than announced are processed completely.
         {
-            CrushJointsAudioProcessor small, large;
-            small.prepareToPlay(48000.0, 128);
-            large.prepareToPlay(48000.0, 4096);
+            CrushJointsAudioProcessor smallBlocks, largeBlocks;
+            smallBlocks.prepareToPlay(48000.0, 128);
+            largeBlocks.prepareToPlay(48000.0, 4096);
 
-            for (auto* processor : { &small, &large })
+            for (auto* processor : { &smallBlocks, &largeBlocks })
             {
                 setValue(*processor, "tube", 0.5f);
                 setValue(*processor, "mix", 0.5f);
             }
 
-            const auto a = stream(small, 8192, 4096, sine(440.0f, 0.5f));
-            const auto b = stream(large, 8192, 4096, sine(440.0f, 0.5f));
+            const auto a = stream(smallBlocks, 8192, 4096, sine(440.0f, 0.5f));
+            const auto b = stream(largeBlocks, 8192, 4096, sine(440.0f, 0.5f));
             float difference = 0.0f;
             for (size_t i = 0; i < a.size(); ++i)
                 difference = juce::jmax(difference, std::abs(a[i] - b[i]));

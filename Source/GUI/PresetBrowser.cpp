@@ -228,8 +228,14 @@ namespace CrushJoints
 
         juce::String getTooltipForRow(int) override
         {
-            return "Click to load. Click the star (or press "
-                 + juce::String(JUCE_MAC ? "Cmd" : "Ctrl") + "+D) to toggle the favourite.";
+           #if JUCE_MAC
+            const juce::String shortcut("Cmd+D");
+           #else
+            const juce::String shortcut("Ctrl+D");
+           #endif
+
+            return "Click to load. Click the star (or press " + shortcut
+                 + ") to toggle the favourite.";
         }
 
     private:

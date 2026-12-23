@@ -45,13 +45,13 @@ namespace CrushJoints
 
         bool haveSameSettings(const Preset& a, const Preset& b)
         {
-            const auto near = [](float x, float y) { return std::abs(x - y) <= 1.0e-4f * juce::jmax(1.0f, std::abs(x)); };
+            const auto isClose = [](float x, float y) { return std::abs(x - y) <= 1.0e-4f * juce::jmax(1.0f, std::abs(x)); };
 
-            return near(a.tube, b.tube) && near(a.mech, b.mech) && a.tubeOn == b.tubeOn
-                && near(a.cutoff, b.cutoff) && near(a.res, b.res) && a.lpfOn == b.lpfOn
-                && near(a.amount, b.amount) && a.phat == b.phat && a.compOn == b.compOn
-                && near(a.volume, b.volume) && near(a.mix, b.mix) && a.masterOn == b.masterOn
-                && near(a.inputTrim, b.inputTrim) && a.gainMatch == b.gainMatch
+            return isClose(a.tube, b.tube) && isClose(a.mech, b.mech) && a.tubeOn == b.tubeOn
+                && isClose(a.cutoff, b.cutoff) && isClose(a.res, b.res) && a.lpfOn == b.lpfOn
+                && isClose(a.amount, b.amount) && a.phat == b.phat && a.compOn == b.compOn
+                && isClose(a.volume, b.volume) && isClose(a.mix, b.mix) && a.masterOn == b.masterOn
+                && isClose(a.inputTrim, b.inputTrim) && a.gainMatch == b.gainMatch
                 && a.chainOrder == b.chainOrder;
         }
 
