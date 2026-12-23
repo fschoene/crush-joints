@@ -161,7 +161,7 @@ namespace CrushJoints
             0.6f,               // amount
             true,               // phat
             true,               // compOn
-            0.0f,               // volume
+            -10.5f,             // volume
             1.0f,               // mix
             true                // masterOn
         });
@@ -177,7 +177,7 @@ namespace CrushJoints
             0.5f,               // amount
             true,               // phat
             true,               // compOn
-            0.0f,               // volume
+            -7.0f,              // volume
             1.0f,               // mix
             true                // masterOn
         });
@@ -193,7 +193,7 @@ namespace CrushJoints
             0.3f,               // amount
             false,              // phat
             true,               // compOn
-            0.0f,               // volume
+            -10.0f,             // volume
             1.0f,               // mix
             true                // masterOn
         });
@@ -209,7 +209,7 @@ namespace CrushJoints
             0.2f,               // amount
             false,              // phat
             true,               // compOn
-            0.0f,               // volume
+            -3.0f,              // volume
             1.0f,               // mix
             true                // masterOn
         });
@@ -225,7 +225,7 @@ namespace CrushJoints
             0.4f,               // amount
             false,              // phat
             true,               // compOn
-            0.0f,               // volume
+            -10.0f,             // volume
             1.0f,               // mix
             true                // masterOn
         });
@@ -241,7 +241,7 @@ namespace CrushJoints
             0.7f,               // amount
             true,               // phat
             true,               // compOn
-            2.0f,               // volume
+            -6.0f,              // volume
             1.0f,               // mix
             true                // masterOn
         });
@@ -257,7 +257,7 @@ namespace CrushJoints
             0.4f,               // amount
             false,              // phat
             true,               // compOn
-            -2.0f,              // volume
+            -11.0f,             // volume
             1.0f,               // mix
             true                // masterOn
         });
@@ -273,7 +273,7 @@ namespace CrushJoints
             0.5f,               // amount
             true,               // phat
             true,               // compOn
-            -1.0f,              // volume
+            -11.5f,             // volume
             1.0f,               // mix
             true                // masterOn
         });
@@ -321,7 +321,7 @@ namespace CrushJoints
             0.8f,               // amount
             true,               // phat
             true,               // compOn
-            -4.0f,              // volume
+            -11.0f,             // volume
             1.0f,               // mix
             true                // masterOn
         });
