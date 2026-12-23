@@ -3,6 +3,7 @@
 #include <juce_graphics/juce_graphics.h>
 
 #include "PluginProcessor.h"
+#include "Common/ValueText.h"
 #include "GUI/PresetBrowser.h"
 #include "GUI/CrushJointsLookAndFeel.h"
 #include "DSP/Distortion.h"
@@ -2066,6 +2067,178 @@ namespace
         check(processor.getInputLevels().clipped, "the IN meter shows the overload");
     }
 
+    //==========================================================================
+    template <typename Visitor>
+    void visitComponents(juce::Component& parent, const Visitor& visitor)
+    {
+        visitor(parent);
+
+        for (auto* child : parent.getChildren())
+            visitComponents(*child, visitor);
+    }
+
+    /** Finds a component by its accessibility title. */
+    template <typename ComponentType>
+    ComponentType* findByTitle(juce::Component& parent, const juce::String& title)
+    {
+        ComponentType* found = nullptr;
+
+        visitComponents(parent, [&](juce::Component& component)
+        {
+            if (found == nullptr && component.getTitle() == title)
+                found = dynamic_cast<ComponentType*>(&component);
+        });
+
+        return found;
+    }
+
+    /** Counts the repaints that reach the window. */
+    struct RepaintCounter : juce::CachedComponentImage
+    {
+        RepaintCounter(juce::Component& c, int& counterToUse) : component(c), counter(counterToUse) {}
+
+        void paint(juce::Graphics& g) override { component.paintEntireComponent(g, false); }
+        bool invalidateAll() override { ++counter; return true; }
+        bool invalidate(const juce::Rectangle<int>&) override { ++counter; return true; }
+        void releaseResources() override {}
+
+        juce::Component& component;
+        int& counter;
+    };
+
+    void runEditorTimers(int milliseconds)
+    {
+        const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(milliseconds);
+
+        while (juce::Time::getMillisecondCounter() < end)
+        {
+            juce::Thread::sleep(10);
+            juce::Timer::callPendingTimersSynchronously();
+        }
+    }
+
+    void testValueText()
+    {
+        using CrushJoints::ValueText::Kind;
+        using CrushJoints::ValueText::parse;
+
+        checkClose(parse("1,5k", Kind::frequency), 1500.0f, 0.01f, "1,5k is 1500 Hz");
+        checkClose(parse("1.5", Kind::frequency), 1500.0f, 0.01f, "1.5 is 1500 Hz");
+        checkClose(parse("2.5 kHz", Kind::frequency), 2500.0f, 0.01f, "2.5 kHz is 2500 Hz");
+        checkClose(parse("350", Kind::frequency), 350.0f, 0.01f, "350 is 350 Hz");
+        checkClose(parse("90 Hz", Kind::frequency), 90.0f, 0.01f, "90 Hz is 90 Hz");
+        checkClose(parse("50%", Kind::amount), 0.5f, 1.0e-5f, "50% is one half");
+        checkClose(parse("50", Kind::amount), 0.5f, 1.0e-5f, "50 is one half");
+        checkClose(parse("0,25", Kind::amount), 0.25f, 1.0e-5f, "0,25 is a quarter");
+        checkClose(parse("1", Kind::amount), 1.0f, 1.0e-5f, "1 is full");
+        checkClose(parse("-4,5 dB", Kind::decibels), -4.5f, 1.0e-5f, "-4,5 dB");
+        check(! CrushJoints::ValueText::isNumber("abc"), "a word is not a number");
+        check(! CrushJoints::ValueText::isNumber(""), "an empty text is not a number");
+
+        // The host uses the same rules.
+        CrushJointsAudioProcessor processor;
+        auto* cutoff = processor.getAPVTS().getParameter("cutoff");
+        checkClose(cutoff->convertFrom0to1(cutoff->getValueForText("1,5k")), 1500.0f, 1.0f,
+                   "the host can enter 1,5k");
+        check(processor.getAPVTS().getParameter("volume")->getLabel() == "dB", "the volume unit is dB");
+    }
+
+    void testEditor()
+    {
+        CrushJointsAudioProcessor processor;
+        setValue(processor, "cutoff", 3456.0f);
+        setValue(processor, "lpf_on", 1.0f);
+
+        for (int i = 0; i < 3; ++i)
+            processor.setParameterLocked(i, true);
+
+        std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
+        editor->setVisible(true);
+
+        auto* cutoffKnob = findByTitle<juce::Slider>(*editor, "Cutoff");
+        auto* volumeKnob = findByTitle<juce::Slider>(*editor, "Volume");
+        check(cutoffKnob != nullptr && volumeKnob != nullptr, "knobs are found by title");
+
+        if (cutoffKnob == nullptr || volumeKnob == nullptr)
+            return;
+
+        bool hasTooltips = false;
+        juce::Label* cutoffValue = nullptr;
+        juce::Label* volumeValue = nullptr;
+
+        visitComponents(*editor, [&](juce::Component& component)
+        {
+            hasTooltips = hasTooltips || dynamic_cast<juce::TooltipWindow*>(&component) != nullptr;
+
+            if (auto* label = dynamic_cast<juce::Label*>(&component))
+                if (static_cast<bool>(label->getProperties()["valueBox"]))
+                {
+                    if (label->getText() == cutoffKnob->getTextFromValue(cutoffKnob->getValue()))
+                        cutoffValue = label;
+                    else if (label->getText() == "0.0 dB")
+                        volumeValue = label;   // the last one in the layout is Volume
+                }
+        });
+
+        check(hasTooltips, "tooltips have a window");
+        check(cutoffValue != nullptr && volumeValue != nullptr, "value boxes show value and unit");
+
+        if (cutoffValue == nullptr || volumeValue == nullptr)
+            return;
+
+        // Looking at a value must not round it.
+        cutoffValue->showEditor();
+        cutoffValue->hideEditor(false);
+        checkClose(getValue(processor, "cutoff"), 3456.0f, 0.5f, "closing a value box keeps the value");
+
+        cutoffValue->showEditor();
+        cutoffValue->getCurrentTextEditor()->setText("1,5k", false);
+        cutoffValue->hideEditor(false);
+        checkClose(getValue(processor, "cutoff"), 1500.0f, 1.0f, "a typed value is applied");
+
+        cutoffValue->showEditor();
+        cutoffValue->getCurrentTextEditor()->setText("loud", false);
+        cutoffValue->hideEditor(false);
+        checkClose(getValue(processor, "cutoff"), 1500.0f, 1.0f, "a word changes nothing");
+
+        // Gain Match owns the level, so Volume cannot be typed either.
+        setValue(processor, "gain_match", 1.0f);
+        runEditorTimers(100);
+        check(! volumeKnob->isEnabled() && ! volumeValue->isEnabled(),
+              "Gain Match disables the Volume knob and its value box");
+        setValue(processor, "gain_match", 0.0f);
+
+        // An idle editor must not repaint, in both skins and with locks.
+        for (const auto style : { CrushJoints::UiStyle::risograph, CrushJoints::UiStyle::duotone })
+        {
+            processor.setUiStyle(style);
+            processor.sendSynchronousChangeMessage();
+            runEditorTimers(1200);
+
+            int repaints = 0;
+            editor->setCachedComponentImage(new RepaintCounter(*editor, repaints));
+            repaints = 0;
+            runEditorTimers(500);
+            editor->setCachedComponentImage(nullptr);
+            check(repaints == 0, "an idle editor does not repaint (" + juce::String(repaints) + ")");
+        }
+
+        // Size and position.
+        editor->setSize(1118, 572);
+        juce::MemoryBlock state;
+        processor.getStateInformation(state);
+        CrushJointsAudioProcessor restored;
+        restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        std::unique_ptr<juce::AudioProcessorEditor> reopened(restored.createEditor());
+        check(reopened->getWidth() == 1118 && reopened->getHeight() == 572,
+              "the window size is saved with the project");
+
+        editor->setSize(1290, 500);
+        const auto left = editor->getLocalPoint(cutoffKnob->getParentComponent(), juce::Point<float>(0.0f, 0.0f)).x;
+        const auto right = editor->getLocalPoint(cutoffKnob->getParentComponent(), juce::Point<float>(860.0f, 0.0f)).x;
+        checkClose(left, 1290.0f - right, 1.0f, "the content is centred in a window with another shape");
+    }
+
     void testMidiControl()
     {
         CrushJointsAudioProcessor processor;
@@ -2131,6 +2304,8 @@ int main()
     testBlockSizeIndependence();
     testInputDrive();
     testMidiControl();
+    testValueText();
+    testEditor();
 
     if (failures == 0)
     {

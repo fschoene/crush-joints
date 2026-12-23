@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Common/ValueText.h"
 #include "CutoffCurve.h"
 #include <cmath>
 
@@ -9,6 +10,8 @@ using CrushJoints::kNumStages;
 
 namespace
 {
+    namespace ValueText = CrushJoints::ValueText;
+
     // Hosts may send arbitrary normalised values to a two-state switch. Using a
     // two-choice parameter keeps the stored value discrete (0 or 1) and avoids
     // the raw-normalised-value behaviour of AudioParameterBool.
@@ -92,6 +95,24 @@ namespace
         return nullptr;
     }
 
+    std::unique_ptr<juce::AudioParameterFloat> makeContinuous(const juce::String& id,
+                                                              const juce::String& name,
+                                                              float minimum, float maximum,
+                                                              float defaultValue,
+                                                              ValueText::Kind kind,
+                                                              int versionHint)
+    {
+        return std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID { id, versionHint }, name,
+            juce::NormalisableRange<float>(minimum, maximum, 0.01f), defaultValue,
+            juce::AudioParameterFloatAttributes()
+                .withLabel(kind == ValueText::Kind::decibels ? "dB" : "")
+                .withValueFromStringFunction([kind](const juce::String& text)
+                {
+                    return ValueText::parse(text, kind);
+                }));
+    }
+
     juce::AudioParameterChoice* makeOnOff(const juce::String& id,
                                           const juce::String& name,
                                           bool defaultValue,
@@ -112,10 +133,10 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
       apvts(*this, nullptr, "parameters", 
            {
                 // Distortion parameters
-                std::make_unique<juce::AudioParameterFloat>(
-                    juce::ParameterID { "tube", kLegacyParameterHint }, "Tube", 0.0f, 1.0f, 0.0f),
-                std::make_unique<juce::AudioParameterFloat>(
-                    juce::ParameterID { "mech", kLegacyParameterHint }, "Mech", 0.0f, 1.0f, 0.0f),
+                makeContinuous("tube", "Tube", 0.0f, 1.0f, 0.0f,
+                               ValueText::Kind::amount, kLegacyParameterHint),
+                makeContinuous("mech", "Mech", 0.0f, 1.0f, 0.0f,
+                               ValueText::Kind::amount, kLegacyParameterHint),
                 std::unique_ptr<juce::AudioParameterChoice>(
                     makeOnOff("tube_on", "Distortion On", true, kLegacyParameterHint)),
                 
@@ -136,34 +157,32 @@ CrushJointsAudioProcessor::CrushJointsAudioProcessor(juce::File userPresetFile)
                         })
                         .withValueFromStringFunction([](const juce::String& text)
                         {
-                            const auto lower = text.trim().toLowerCase();
-                            const auto number = lower.getFloatValue();
-                            return lower.contains("k") ? number * 1000.0f : number;
+                            return ValueText::parse(text, ValueText::Kind::frequency);
                         })),
-                std::make_unique<juce::AudioParameterFloat>(
-                    juce::ParameterID { "res", kLegacyParameterHint }, "Resonance", 0.0f, 1.0f, 0.0f),
+                makeContinuous("res", "Resonance", 0.0f, 1.0f, 0.0f,
+                               ValueText::Kind::amount, kLegacyParameterHint),
                 std::unique_ptr<juce::AudioParameterChoice>(
                     makeOnOff("lpf_on", "Filter On", false, kLegacyParameterHint)),
                 
                 // Compressor parameters
-                std::make_unique<juce::AudioParameterFloat>(
-                    juce::ParameterID { "amount", kLegacyParameterHint }, "Amount", 0.0f, 1.0f, 0.0f),
+                makeContinuous("amount", "Amount", 0.0f, 1.0f, 0.0f,
+                               ValueText::Kind::amount, kLegacyParameterHint),
                 std::unique_ptr<juce::AudioParameterChoice>(
                     makeOnOff("phat", "Phat Mode", false, kLegacyParameterHint)),
                 std::unique_ptr<juce::AudioParameterChoice>(
                     makeOnOff("comp_on", "Compressor On", true, kLegacyParameterHint)),
                 
                 // Master parameters
-                std::make_unique<juce::AudioParameterFloat>(
-                    juce::ParameterID { "volume", kLegacyParameterHint }, "Volume", -60.0f, 12.0f, 0.0f),
-                std::make_unique<juce::AudioParameterFloat>(
-                    juce::ParameterID { "mix", kLegacyParameterHint }, "Mix", 0.0f, 1.0f, 1.0f),
+                makeContinuous("volume", "Volume", -60.0f, 12.0f, 0.0f,
+                               ValueText::Kind::decibels, kLegacyParameterHint),
+                makeContinuous("mix", "Mix", 0.0f, 1.0f, 1.0f,
+                               ValueText::Kind::amount, kLegacyParameterHint),
                 std::unique_ptr<juce::AudioParameterChoice>(
                     makeOnOff("master_on", "Master On", true, kLegacyParameterHint)),
 
                 // Gain staging
-                std::make_unique<juce::AudioParameterFloat>(
-                    juce::ParameterID { "input_trim", kV2ParameterHint }, "Input", -24.0f, 24.0f, 0.0f),
+                makeContinuous("input_trim", "Input", -24.0f, 24.0f, 0.0f,
+                               ValueText::Kind::decibels, kV2ParameterHint),
                 std::unique_ptr<juce::AudioParameterChoice>(
                     makeOnOff("gain_match", "Gain Match", false, kV2ParameterHint))
            }),
@@ -1600,6 +1619,7 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty("currentProgram", currentProgram.load(), nullptr);
+    state.setProperty("editorWidth", editorWidth.load(), nullptr);
     state.setProperty("presetName", presets.getPreset(getCurrentUiProgram()).name, nullptr);
     state.setProperty("knobDragMode", knobDragMode.load(), nullptr);
     state.setProperty("yoloRandomize", yoloRandomize.load() ? 1 : 0, nullptr);
@@ -1702,6 +1722,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     const ScopedBulkChange bulkChange(*this);
 
     currentProgram.store(static_cast<int>(state.getProperty("currentProgram", 0)));
+    editorWidth.store(static_cast<int>(state.getProperty("editorWidth", 0)));
     const auto restoredPresetName = state.getProperty("presetName").toString();
     knobDragMode.store(juce::jlimit(0, 1, static_cast<int>(state.getProperty("knobDragMode", 0))));
     yoloRandomize.store(static_cast<int>(state.getProperty("yoloRandomize", 0)) != 0);
@@ -1718,6 +1739,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     // editor state are re-attached on every save.
     state.removeProperty("currentProgram", nullptr);
     state.removeProperty("presetName", nullptr);
+    state.removeProperty("editorWidth", nullptr);
     state.removeProperty("knobDragMode", nullptr);
     state.removeProperty("yoloRandomize", nullptr);
     state.removeProperty("uiStyle", nullptr);

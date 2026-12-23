@@ -55,6 +55,7 @@ namespace CrushJoints
         void resized() override;
         bool keyPressed(const juce::KeyPress& key) override;
         void lookAndFeelChanged() override;
+        void parentHierarchyChanged() override;
 
         // Test and snapshot hooks
         void setSearchText(const juce::String& text);

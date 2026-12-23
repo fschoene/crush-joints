@@ -30,6 +30,9 @@ namespace CrushJoints
         void setMechAmount(float amount);
         void setTubeOn(bool on);
 
+        /** Mech followed by Tube for one sample, for the editor's curve. */
+        static float transfer(float x, float tube, float mech);
+
     private:
         struct TubeCoeffs
         {

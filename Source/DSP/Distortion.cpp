@@ -97,6 +97,11 @@ namespace CrushJoints
         return s;
     }
 
+    float Distortion::transfer(float x, float tube, float mech)
+    {
+        return shapeTube(shapeMech(x, getMechCoeffs(mech)), getTubeCoeffs(tube));
+    }
+
     //==============================================================================
     void Distortion::processMech(juce::AudioBuffer<float>& buffer)
     {

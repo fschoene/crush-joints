@@ -125,6 +125,10 @@ public:
     /** Combined index of the user preset with this name, or -1. */
     int findUserPreset(const juce::String& name) const;
 
+    /** Window width saved with the project; 0 until the editor was resized. */
+    int getEditorWidth() const noexcept { return editorWidth.load(); }
+    void setEditorWidth(int width) noexcept { editorWidth.store(width); }
+
     /** True when the settings differ from the selected preset. */
     bool isCurrentPresetEdited() const;
 
@@ -360,6 +364,8 @@ private:
     // dry/wet mixing.
     juce::AudioBuffer<float> rawBuffer;
     juce::AudioBuffer<float> dryBuffer;
+
+    std::atomic<int> editorWidth { 0 };
 
     BlockParameters blockParameters;
     std::atomic<int> bulkChangesActive { 0 };

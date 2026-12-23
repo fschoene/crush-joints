@@ -292,7 +292,7 @@ namespace CrushJoints
 
         hintLabel.setText("STAR = FAVOURITE    ESC = CLOSE", juce::dontSendNotification);
         hintLabel.setJustificationType(juce::Justification::centredRight);
-        hintLabel.setFont(uiLabelFont(9.0f));
+        hintLabel.setFont(uiLabelFont());
         hintLabel.setInterceptsMouseClicks(false, false);
         addAndMakeVisible(hintLabel);
 
@@ -400,6 +400,12 @@ namespace CrushJoints
         applyColours();
         resized();
         repaint();
+    }
+
+    void PresetBrowser::parentHierarchyChanged()
+    {
+        // The skin comes from the editor, so it is only known now.
+        lookAndFeelChanged();
     }
 
     void PresetBrowser::applyColours()

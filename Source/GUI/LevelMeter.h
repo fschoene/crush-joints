@@ -32,6 +32,24 @@ namespace CrushJoints
         double getNormalisedLevel() const;
 
     private:
+        /** What paint() draws, in whole pixels and segments. */
+        struct Shown
+        {
+            int segments = 0;
+            int decibels = -60;
+            int peakLine = 0;
+
+            bool operator!=(const Shown& other) const noexcept
+            {
+                return segments != other.segments || decibels != other.decibels
+                       || peakLine != other.peakLine;
+            }
+        };
+
+        Shown getShown() const;
+        juce::Rectangle<float> getBarArea() const;
+
+        Shown shown;
         juce::String label { "IN" };
         float level = 0.0f;
         float peakHold = 0.0f;

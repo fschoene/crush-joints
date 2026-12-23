@@ -100,7 +100,7 @@ From the December 2026 review and the older open entries in BUGS.md.
       (N8, N10, N11).
 - [ ] CI for feature branches and first-start help in the README (N35, N36).
 - [ ] Shared constants and no machine-specific path (h1, h5). The unused
-      `Oversampler` stays for the planned oversampling mode (h2).
+      `Oversampler` stays out of the plugin build (h2).
 
 ### Definition of done for v2
 
@@ -128,9 +128,6 @@ Work that needs another host, another system or more measurements.
 - [ ] Windows and Linux on real machines.
 - [ ] The original's filter output limiter
       ([MEASUREMENTS.md](MEASUREMENTS.md) §5).
-- [ ] Optional oversampling, off by default (N7). Proposed as the first feature
-      after v2. The dry signal for Mix, Gain Match and bypass must be delayed to
-      match, latency must be reported, and the filter compared again.
 - [ ] Screen-reader pass.
 - [ ] Code upkeep: one table for preset attributes and parameter IDs (h4), and
       smaller editor and processor files (N37).
@@ -229,6 +226,10 @@ split with only drive/amount per band, but that is a different product decision.
 
 ### Workflow
 
+- Optional oversampling, off by default, against aliasing (N7). Decided on
+  23 December 2026: not in v2, possible later. The dry signal for Mix, Gain
+  Match and bypass must be delayed to match, latency must be reported, and the
+  filter compared with the original again.
 - Preset comparison.
 - An undo step for Randomize, preset loading and chain reset (review N29); A/B
   covers part of this today.

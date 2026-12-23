@@ -9,13 +9,23 @@ namespace CrushJoints
 
         The box keeps a flat item list so it can show the current name and
         step through presets with the arrow keys, but clicking it (or opening
-        it from the keyboard or a screen reader) shows the cascading preset
-        menu from onShowPopup instead of that flat list.
+        it from the keyboard or a screen reader) shows the preset browser
+        from onShowPopup instead of that flat list.
     */
     class PresetSelector : public juce::ComboBox
     {
     public:
         std::function<void()> onShowPopup;
+
+        /** Marks the shown preset as changed. */
+        void setEdited(bool edited)
+        {
+            if (static_cast<bool>(getProperties()["edited"]) != edited)
+            {
+                getProperties().set("edited", edited);
+                repaint();
+            }
+        }
 
         void showPopup() override
         {

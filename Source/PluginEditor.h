@@ -32,11 +32,19 @@ public:
     void resized() override;
 
 private:
-    class ContentComponent : public juce::Component
+    /** Paper, shadows and rules behind the controls. Cached as an image, so a
+        moving meter does not redraw them. */
+    class BackgroundComponent : public juce::Component
     {
     public:
-        explicit ContentComponent(CrushJointsAudioProcessorEditor& ownerToUse)
-            : owner(ownerToUse) {}
+        explicit BackgroundComponent(CrushJointsAudioProcessorEditor& ownerToUse)
+            : owner(ownerToUse)
+        {
+            setOpaque(true);
+            setBufferedToImage(true);
+            setInterceptsMouseClicks(false, false);
+            setAccessible(false);
+        }
 
         void paint(juce::Graphics& g) override;
 
@@ -51,8 +59,11 @@ private:
     void updateMeters();
     void updateGainMatchLabel();
     void updateMidiLearnHighlight();
-    void showKnobMenu(CrushJoints::KnobSlider& slider, const juce::String& parameterID);
-    void showValueEntry(CrushJoints::KnobSlider& slider);
+    void updateEditedMarker();
+    void showControlMenu(juce::Component& control, const juce::String& parameterID);
+    void showValueEntry(juce::Slider& slider);
+    static void setValueFromText(juce::Slider& slider, const juce::String& text);
+    void saveUserPreset(const juce::String& name);
     void applyKnobDragMode();
     void layoutContent();
     void applyUiStyle();
@@ -74,7 +85,8 @@ private:
     juce::AudioProcessorValueTreeState& apvts;
 
     CrushJointsLookAndFeel lookAndFeel;
-    ContentComponent contentComponent;
+    juce::Component contentComponent;
+    BackgroundComponent backgroundComponent;
 
     // Header / preset bar
     juce::Label titleLabel;
@@ -165,7 +177,9 @@ private:
     CrushJoints::ModuleFoot masterFoot;
 
     CrushJoints::UiStyle appliedStyle = CrushJoints::UiStyle::risograph;
-    juce::Slider* midiLearnSlider = nullptr;
+    juce::Component* midiLearnControl = nullptr;
+    std::vector<std::pair<juce::Component*, juce::String>> midiControls;
+    bool restoreFocusAfterBrowser = false;
     juce::Image grainImage;
     juce::Rectangle<int> headerRule;
     juce::Rectangle<int> chainRule;
@@ -174,6 +188,7 @@ private:
     std::array<juce::Rectangle<int>, 5> moduleDividers {};
 
     bool updatingPresetBox = false;
+    juce::TooltipWindow tooltipWindow { this, 700 };
     std::unique_ptr<juce::FileChooser> presetFileChooser;
 
     // Declared last so it is destroyed before the components it covers.

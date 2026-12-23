@@ -39,7 +39,6 @@ namespace CrushJoints
         {
             const auto paper = findColour(CrushJointsLookAndFeel::paperColourId);
             const auto ink = findColour(CrushJointsLookAndFeel::inkColourId);
-            const auto accent = findColour(CrushJointsLookAndFeel::accentColourId);
             const auto clip = findColour(CrushJointsLookAndFeel::clipColourId);
 
             auto* lookAndFeel = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel());
@@ -59,7 +58,7 @@ namespace CrushJoints
             g.drawText(message.toUpperCase(), bounds.reduced(10.0f, 0.0f),
                        juce::Justification::centredLeft, true);
 
-            g.setColour(status.equalsIgnoreCase("Clip") ? clip : accent);
+            g.setColour(status.equalsIgnoreCase("Clip") ? clip : tokens.accentText);
             g.drawText(status.toUpperCase(), bounds.reduced(10.0f, 0.0f),
                        juce::Justification::centredRight, false);
         }

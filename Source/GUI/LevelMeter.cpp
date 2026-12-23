@@ -16,6 +16,7 @@ namespace CrushJoints
     {
         setTooltip("Peak level. Click the meter to clear the clip indicator.");
         setWantsKeyboardFocus(true);
+        setMouseClickGrabsKeyboardFocus(false);
         setTitle("Level meter");
         setDescription("Peak level meter");
         setHelpText("Click or press Space to clear the clip indicator.");
@@ -35,7 +36,7 @@ namespace CrushJoints
     juce::String LevelMeter::getLevelText() const
     {
         const float decibels = juce::Decibels::gainToDecibels(level, kMinDecibels);
-        const float shownDb = decibels > -0.05f ? 0.0f : decibels;
+        const float shownDb = std::abs(decibels) < 0.05f ? 0.0f : decibels;
 
         return juce::String(shownDb, 1) + " dB" + (clipped ? ", clipped" : "");
     }
@@ -78,7 +79,36 @@ namespace CrushJoints
         }
 
         level = linearPeak;
-        repaint();
+
+        // Called 30 times per second; most calls change nothing visible.
+        if (const auto next = getShown(); next != shown)
+        {
+            shown = next;
+            repaint();
+        }
+    }
+
+    juce::Rectangle<float> LevelMeter::getBarArea() const
+    {
+        return getLocalBounds().toFloat().reduced(6.0f, 4.0f)
+                               .withTrimmedTop(14.0f).withTrimmedBottom(12.0f);
+    }
+
+    LevelMeter::Shown LevelMeter::getShown() const
+    {
+        const auto toNorm = [](float linear)
+        {
+            const float decibels = juce::Decibels::gainToDecibels(linear, kMinDecibels);
+            return juce::jlimit(0.0f, 1.0f, (decibels - kMinDecibels) / -kMinDecibels);
+        };
+
+        const float decibels = juce::Decibels::gainToDecibels(level, kMinDecibels);
+
+        Shown result;
+        result.segments = juce::roundToInt(toNorm(level) * kNumSegments);
+        result.decibels = juce::roundToInt(decibels);
+        result.peakLine = juce::roundToInt(toNorm(peakHold) * getBarArea().getHeight());
+        return result;
     }
 
     void LevelMeter::setClipped(bool shouldShowClip)
@@ -140,7 +170,6 @@ namespace CrushJoints
         const auto accent = findColour(CrushJointsLookAndFeel::accentColourId);
         const auto clipColour = findColour(CrushJointsLookAndFeel::clipColourId);
         const auto dim = findColour(CrushJointsLookAndFeel::dimColourId);
-        const auto dimInk = findColour(CrushJointsLookAndFeel::dimInkColourId);
 
         auto* lookAndFeel = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel());
         const auto tokens = lookAndFeel != nullptr
@@ -154,23 +183,22 @@ namespace CrushJoints
         g.setColour(ink);
         g.drawRoundedRectangle(bounds, tokens.cornerRadius, tokens.borderWidth);
 
-        auto inner = bounds.reduced(5.0f, 3.0f);
-        auto labelArea = inner.removeFromTop(14.0f);
-        auto scaleArea = inner.removeFromBottom(12.0f);
+        // The texts use the full width; the bar is narrower.
+        auto textArea = bounds.reduced(0.0f, 3.0f);
+        const auto labelArea = textArea.removeFromTop(14.0f);
+        const auto scaleArea = textArea.removeFromBottom(12.0f);
+        const auto state = getShown();
 
         g.setColour(dim);
         g.setFont(uiLabelFont());
         g.drawText(label.toUpperCase(), labelArea, juce::Justification::centred, false);
 
-        const auto decibels = juce::Decibels::gainToDecibels(level, kMinDecibels);
-        const auto shownDb = decibels > -0.05f ? 0.0f : decibels;
-
-        g.setColour(ink.withAlpha(0.8f));
-        g.setFont(uiLabelFont(8.5f));
-        g.drawText(juce::String(juce::roundToInt(shownDb)), scaleArea,
+        g.setColour(state.decibels > 0 ? clipColour : ink.withAlpha(0.8f));
+        g.setFont(uiLabelFont());
+        g.drawText((state.decibels > 0 ? "+" : "") + juce::String(state.decibels), scaleArea,
                    juce::Justification::centred, false);
 
-        auto barArea = inner;
+        const auto barArea = getBarArea();
         g.setColour(ink.withAlpha(0.08f));
         g.fillRoundedRectangle(barArea, 2.0f);
 
@@ -181,9 +209,6 @@ namespace CrushJoints
         if (segmentHeight <= 0.0f)
             return;
 
-        const auto norm = static_cast<float>(getNormalisedLevel());
-        const int filled = juce::jlimit(0, kNumSegments,
-                                        juce::roundToInt(norm * kNumSegments));
 
         for (int i = 0; i < kNumSegments; ++i)
         {
@@ -195,7 +220,7 @@ namespace CrushJoints
 
             if (clipped && i >= kNumSegments - 3)
                 g.setColour(clipColour);
-            else if (i < filled)
+            else if (i < state.segments)
                 g.setColour(accent);
             else
                 g.setColour(ink.withAlpha(0.14f));
@@ -203,14 +228,10 @@ namespace CrushJoints
             g.fillRoundedRectangle(segment, 1.0f);
         }
 
-        const auto peakDb = juce::Decibels::gainToDecibels(peakHold, kMinDecibels);
-        const auto peakNorm = juce::jlimit(0.0f, 1.0f,
-                                           (peakDb - kMinDecibels) / -kMinDecibels);
-
-        if (peakNorm > 0.001f)
+        if (state.peakLine > 0)
         {
-            const auto y = barArea.getBottom() - peakNorm * barArea.getHeight();
-            g.setColour(clipped ? clipColour : dimInk);
+            const auto y = barArea.getBottom() - static_cast<float>(state.peakLine);
+            g.setColour(clipped ? clipColour : dim);
             g.fillRect(barArea.getX(), y - 1.0f, barArea.getWidth(), 2.0f);
         }
 

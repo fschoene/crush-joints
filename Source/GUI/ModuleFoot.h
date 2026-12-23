@@ -5,7 +5,8 @@
 
 namespace CrushJoints
 {
-    /** Thin module footer: ruler in skin A, functional illustration in skin F. */
+    /** Thin module footer: ruler in the risograph skin, a live picture of the module in
+        the duotone skin. */
     class ModuleFoot : public juce::Component
     {
     public:
@@ -41,5 +42,9 @@ namespace CrushJoints
         juce::RangedAudioParameter* parameter1 = nullptr;
         juce::RangedAudioParameter* parameter2 = nullptr;
         float phase = 0.0f;
+
+        // What was drawn last, so tick() only repaints changes.
+        std::array<float, 2> shownValues {};
+        std::array<float, CrushJointsAudioProcessor::kInputScopeSize> scope {};
     };
 }

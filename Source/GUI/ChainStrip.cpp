@@ -8,6 +8,7 @@ namespace CrushJoints
         setTooltip("Drag a stage to reorder it. Master is always last. "
                    "Double-click to restore the original order.");
         setWantsKeyboardFocus(true);
+        setMouseClickGrabsKeyboardFocus(false);
         setTitle("Effect chain order");
         setHelpText("Left and right select a stage, up and down move it. "
                     "Double-click restores the original order.");
@@ -87,14 +88,15 @@ namespace CrushJoints
         auto bounds = getLocalBounds().reduced(1);
 
         g.setColour(dim);
-        g.setFont(uiLabelFont(9.5f));
+        g.setFont(uiLabelFont());
         g.drawText("CHAIN", bounds.removeFromLeft(42),
                    juce::Justification::centredLeft, false);
 
         for (int i = 0; i < kNumStages; ++i)
         {
             const auto chip = chipBounds(i).toFloat();
-            const bool selected = i == selectedIndex;
+            // The selection only matters for the arrow keys.
+            const bool selected = i == selectedIndex && hasKeyboardFocus(true);
             const bool isDragged = i == dragIndex;
             const bool isDropTarget = i == dropIndex && dragIndex >= 0 && dragIndex != dropIndex;
 
@@ -105,27 +107,27 @@ namespace CrushJoints
                                    isDropTarget ? 3.0f : tokens.borderWidth);
 
             // Grip dots.
-            g.setColour(selected ? paper.withAlpha(0.8f) : dim);
+            g.setColour(selected ? ink : dim);
             for (int row = 0; row < 3; ++row)
                 for (int col = 0; col < 2; ++col)
                     g.fillEllipse(chip.getX() + 8.0f + static_cast<float>(col) * 3.0f,
                                   chip.getCentreY() - 5.0f + static_cast<float>(row) * 4.0f,
                                   1.5f, 1.5f);
 
-            g.setColour(selected ? paper : ink);
+            g.setColour(ink);
             g.setFont(uiLabelFont(10.5f));
             auto textArea = chip.toNearestInt().reduced(14, 0);
             g.drawText(juce::String(stageDisplayName(order[static_cast<size_t>(i)])).toUpperCase(),
                        textArea, juce::Justification::centred, false);
 
-            if (hasKeyboardFocus(true) && selected)
+            if (selected)
             {
                 juce::Path outline;
                 outline.addRoundedRectangle(chip.reduced(1.0f), tokens.pillRadius);
                 juce::Path dashed;
                 const float dashes[] = { 3.0f, 3.0f };
                 juce::PathStrokeType(1.5f).createDashedStroke(dashed, outline, dashes, 2);
-                g.setColour(accent);
+                g.setColour(ink);
                 g.fillPath(dashed);
             }
 
@@ -163,8 +165,8 @@ namespace CrushJoints
                    juce::Justification::centred, false);
 
         g.setColour(dim);
-        g.setFont(uiLabelFont(8.5f));
-        g.drawText("DRAG TO REORDER", bounds.removeFromRight(100),
+        g.setFont(uiLabelFont());
+        g.drawText("DRAG TO REORDER", bounds.removeFromRight(110),
                    juce::Justification::centredRight, false);
     }
 

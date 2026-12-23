@@ -17,6 +17,7 @@ namespace CrushJoints
         juce::Colour warn;
         juce::Colour dim;
         juce::Colour dimInk;
+        juce::Colour accentText;   // the accent, dark enough for text on paper
 
         float cornerRadius = 2.0f;
         float buttonRadius = 2.0f;
@@ -49,8 +50,9 @@ namespace CrushJoints
             t.clip       = juce::Colour(0xffb3123c);
             t.ok         = juce::Colour(0xff1e8a5a);
             t.warn       = juce::Colour(0xffe8a400);
-            t.dim        = juce::Colour(0xff9aa0c9);
-            t.dimInk     = juce::Colour(0xffb7bedc);
+            t.dim        = juce::Colour(0xff5a6299);
+            t.dimInk     = juce::Colour(0xff777faf);
+            t.accentText = juce::Colour(0xffb03a20);
 
             t.cornerRadius = 6.0f;
             t.buttonRadius = 15.0f;
@@ -77,8 +79,9 @@ namespace CrushJoints
             t.clip       = juce::Colour(0xffe4002b);
             t.ok         = juce::Colour(0xff1e8a5a);
             t.warn       = juce::Colour(0xffe8a400);
-            t.dim        = juce::Colour(0xff8a8072);
-            t.dimInk     = juce::Colour(0xffb7ae9c);
+            t.dim        = juce::Colour(0xff6a6153);
+            t.dimInk     = juce::Colour(0xff857b6c);
+            t.accentText = juce::Colour(0xffb83a08);
 
             t.cornerRadius = 2.0f;
             t.buttonRadius = 2.0f;
@@ -99,7 +102,7 @@ namespace CrushJoints
         return t;
     }
 
-    inline juce::Font uiLabelFont(float height = 9.5f)
+    inline juce::Font uiLabelFont(float height = 10.0f)
     {
         return juce::Font(juce::FontOptions(height, juce::Font::bold));
     }

@@ -5,6 +5,17 @@
 
 namespace CrushJoints
 {
+    namespace
+    {
+        // Armed controls pulse until a controller arrives.
+        float getMidiLearnPulse()
+        {
+            const auto phase = std::fmod(juce::Time::getMillisecondCounterHiRes() * 0.007,
+                                         juce::MathConstants<double>::twoPi);
+            return 0.85f + 0.15f * static_cast<float>(std::sin(phase));
+        }
+    }
+
     CrushJointsLookAndFeel::CrushJointsLookAndFeel()
     {
         applyColours();
@@ -47,7 +58,7 @@ namespace CrushJoints
         setColour(juce::TextButton::buttonColourId, tokens.paper);
         setColour(juce::TextButton::buttonOnColourId, tokens.accent);
         setColour(juce::TextButton::textColourOffId, tokens.ink);
-        setColour(juce::TextButton::textColourOnId, tokens.paper);
+        setColour(juce::TextButton::textColourOnId, tokens.ink);
 
         setColour(juce::ToggleButton::textColourId, tokens.ink);
         setColour(juce::ToggleButton::tickColourId, tokens.accent);
@@ -64,7 +75,7 @@ namespace CrushJoints
 
         setColour(juce::PopupMenu::backgroundColourId, tokens.paper);
         setColour(juce::PopupMenu::textColourId, tokens.ink);
-        setColour(juce::PopupMenu::headerTextColourId, tokens.accent);
+        setColour(juce::PopupMenu::headerTextColourId, tokens.accentText);
         setColour(juce::PopupMenu::highlightedBackgroundColourId, tokens.ink);
         setColour(juce::PopupMenu::highlightedTextColourId, tokens.paper);
 
@@ -180,9 +191,7 @@ namespace CrushJoints
 
         if (static_cast<bool>(slider.getProperties()["midiLearn"]))
         {
-            const auto pulse = 0.70f + 0.30f * (0.5f + 0.5f * std::sin(
-                static_cast<float>(juce::Time::getMillisecondCounterHiRes()) * 0.007f));
-            g.setColour(tokens.accent.withAlpha(pulse));
+            g.setColour(tokens.accent.withAlpha(getMidiLearnPulse()));
             g.drawEllipse(juce::Rectangle<int>(x, y, width, height).toFloat().reduced(1.5f),
                           2.5f);
         }
@@ -257,8 +266,11 @@ namespace CrushJoints
         const bool primary = tokens.filledPrimaryButton
                              && button.getComponentID() == "randomize";
 
+        const bool isYolo = button.getToggleState() && button.getComponentID() == "randomize";
+
         g.setFont(getTextButtonFont(button, button.getHeight()));
-        g.setColour(button.isEnabled()
+        g.setColour(isYolo ? tokens.paper
+                    : button.isEnabled()
                         ? button.findColour((button.getToggleState() || primary)
                                                 ? juce::TextButton::textColourOnId
                                                 : juce::TextButton::textColourOffId)
@@ -348,6 +360,12 @@ namespace CrushJoints
         g.drawText(button.getButtonText().toUpperCase(), bounds,
                    juce::Justification::centredLeft, false);
 
+        if (static_cast<bool>(button.getProperties()["midiLearn"]))
+        {
+            g.setColour(tokens.accent.withAlpha(getMidiLearnPulse()));
+            g.drawRoundedRectangle(button.getLocalBounds().toFloat().reduced(1.0f), 4.0f, 2.5f);
+        }
+
         if (button.hasKeyboardFocus(true))
             drawFocusRing(g, button.getLocalBounds().toFloat());
     }
@@ -375,6 +393,13 @@ namespace CrushJoints
                          arrow.getCentreX(), arrow.getCentreY() + 4.0f);
         g.setColour(box.isEnabled() ? tokens.accent : tokens.dimInk);
         g.fillPath(path);
+
+        // A dot marks a preset whose settings were changed.
+        if (static_cast<bool>(box.getProperties()["edited"]))
+        {
+            g.setColour(tokens.accent);
+            g.fillEllipse(arrow.getX() - 10.0f, arrow.getCentreY() - 3.0f, 6.0f, 6.0f);
+        }
 
         if (box.hasKeyboardFocus(true))
             drawFocusRing(g, bounds);
@@ -544,7 +569,7 @@ namespace CrushJoints
                                                                        const juce::String& sectionName,
                                                                        const juce::PopupMenu::Options&)
     {
-        g.setColour(tokens.accent);
+        g.setColour(tokens.accentText);
         g.setFont(uiLabelFont(10.0f));
         g.drawFittedText(sectionName.toUpperCase(), area.reduced(10, 0),
                          juce::Justification::bottomLeft, 1);
