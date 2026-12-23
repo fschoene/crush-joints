@@ -233,6 +233,8 @@ private:
     void loadProgram(int index, bool withGestures);
     void applyPreset(const CrushJoints::Preset& preset, bool withGestures);
 
+    static int getNumPresetParameters(const CrushJoints::Preset& preset) noexcept;
+
     /** The preset as parameter values (0..1), in the order of parameterRefs
         and rounded to the steps the parameters can hold. */
     std::array<float, kNumParameters> toParameterValues(const CrushJoints::Preset& preset) const;

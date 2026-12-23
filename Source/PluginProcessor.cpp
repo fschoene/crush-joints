@@ -1127,7 +1127,7 @@ bool CrushJointsAudioProcessor::isCurrentPresetEdited() const
     const auto preset = presets.getPreset(getCurrentUiProgram());
     const auto values = toParameterValues(preset);
 
-    for (int i = 0; i < kNumParameters; ++i)
+    for (int i = 0; i < getNumPresetParameters(preset); ++i)
         if (std::abs(parameterRefs[static_cast<size_t>(i)]->getValue()
                      - values[static_cast<size_t>(i)]) > 1.0e-4f)
             return true;
@@ -1530,6 +1530,15 @@ void CrushJointsAudioProcessor::writeParameter(juce::RangedAudioParameter& param
         parameter.endChangeGesture();
 }
 
+int CrushJointsAudioProcessor::getNumPresetParameters(const CrushJoints::Preset& preset) noexcept
+{
+    // Factory presets know nothing about Input and Gain Match, the last two
+    // parameters. They stay as they are, so presets can be compared at one
+    // level. User presets store both.
+    return preset.category == CrushJoints::PresetCategory::user ? kNumParameters
+                                                                : kNumParameters - 2;
+}
+
 std::array<float, CrushJointsAudioProcessor::kNumParameters>
 CrushJointsAudioProcessor::toParameterValues(const CrushJoints::Preset& preset) const
 {
@@ -1556,7 +1565,7 @@ void CrushJointsAudioProcessor::applyPreset(const CrushJoints::Preset& preset, b
 
     const auto values = toParameterValues(preset);
 
-    for (int i = 0; i < kNumParameters; ++i)
+    for (int i = 0; i < getNumPresetParameters(preset); ++i)
         writeParameter(*parameterRefs[static_cast<size_t>(i)],
                        values[static_cast<size_t>(i)], withGestures);
 

@@ -234,8 +234,15 @@ namespace
         check(processor.getCurrentProgram() == 0, "invalid high program is ignored");
 
         processor.setCurrentProgram(3); // GTR Crunch
-        checkClose(getValue(processor, "input_trim"), 0.0f, 1.0e-4f, "factory presets start with input trim at 0 dB");
-        checkClose(getValue(processor, "gain_match"), 0.0f, 0.0f, "factory presets start with Gain Match off");
+        setValue(processor, "input_trim", 6.0f);
+        setValue(processor, "gain_match", 1.0f);
+        processor.setCurrentProgram(4);
+        checkClose(getValue(processor, "input_trim"), 6.0f, 1.0e-4f, "factory presets keep the Input gain");
+        checkClose(getValue(processor, "gain_match"), 1.0f, 0.0f, "factory presets keep Gain Match");
+        check(! processor.isCurrentPresetEdited(), "Input and Gain Match do not mark a factory preset");
+        setValue(processor, "input_trim", 0.0f);
+        setValue(processor, "gain_match", 0.0f);
+        processor.setCurrentProgram(3);
         check(processor.getCurrentProgram() == 3, "current program index");
         checkClose(getValue(processor, "tube"), 0.4f, 1.0e-4f, "GTR Crunch tube");
         checkClose(getValue(processor, "cutoff"), 6000.0f, 1.0e-3f, "GTR Crunch cutoff");
