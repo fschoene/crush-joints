@@ -3,6 +3,26 @@
 
 namespace CrushJoints
 {
+    namespace
+    {
+        constexpr float kLabelWidth = 42.0f;
+        constexpr float kArrowWidth = 18.0f;
+        constexpr float kMasterWidth = 92.0f;
+
+        float chipWidth(Stage stage)
+        {
+            switch (stage)
+            {
+                case Stage::filter:     return 92.0f;
+                case Stage::compressor: return 128.0f;
+                case Stage::mech:
+                case Stage::tube:       break;
+            }
+
+            return 74.0f;
+        }
+    }
+
     ChainStrip::ChainStrip()
     {
         setTooltip("Drag a stage to reorder it. Master is always last. "
@@ -37,35 +57,31 @@ namespace CrushJoints
             return;
 
         order = newOrder;
+        dragIndex = -1;
         updateAccessibilityDescription();
-        repaint();
+        settleChips();
     }
 
-    juce::Rectangle<int> ChainStrip::chipBounds(int index) const
+    juce::Rectangle<float> ChainStrip::slotBounds(int index) const
     {
-        static constexpr int widths[] = { 74, 92, 74, 128, 92 };
-        constexpr int arrowWidth = 18;
-        constexpr int labelWidth = 42;
+        const auto area = getLocalBounds().toFloat().reduced(1.0f, 3.0f);
+        float x = area.getX() + kLabelWidth;
 
-        auto area = getLocalBounds().reduced(1);
-        int x = area.getX() + labelWidth;
+        for (int i = 0; i < juce::jmin(index, kNumStages); ++i)
+            x += chipWidth(order[static_cast<size_t>(i)]) + kArrowWidth;
 
-        for (int i = 0; i < kNumStages; ++i)
-        {
-            if (i == index)
-                return juce::Rectangle<int>(x, area.getY() + 2, widths[i], area.getHeight() - 4);
-
-            x += widths[i] + arrowWidth;
-        }
-
-        if (index == kNumStages)
-            return juce::Rectangle<int>(x, area.getY() + 2, widths[kNumStages],
-                                        area.getHeight() - 4);
-
-        return {};
+        return { x, area.getY(),
+                 index < kNumStages ? chipWidth(order[static_cast<size_t>(index)]) : kMasterWidth,
+                 area.getHeight() };
     }
 
-    int ChainStrip::chipAt(juce::Point<int> position) const
+    juce::Rectangle<float> ChainStrip::chipBounds(int index) const
+    {
+        const auto stage = static_cast<size_t>(order[static_cast<size_t>(index)]);
+        return slotBounds(index).withX(chipX[stage]);
+    }
+
+    int ChainStrip::chipAt(juce::Point<float> position) const
     {
         for (int i = 0; i < kNumStages; ++i)
             if (chipBounds(i).contains(position))
@@ -74,10 +90,101 @@ namespace CrushJoints
         return -1;
     }
 
+    void ChainStrip::resized()
+    {
+        for (int i = 0; i < kNumStages; ++i)
+            chipX[static_cast<size_t>(order[static_cast<size_t>(i)])] = slotBounds(i).getX();
+    }
+
+    void ChainStrip::settleChips()
+    {
+        if (isShowing())
+            startTimerHz(60);
+        else
+            resized();
+
+        repaint();
+    }
+
+    void ChainStrip::timerCallback()
+    {
+        bool moving = false;
+
+        for (int i = 0; i < kNumStages; ++i)
+        {
+            if (i == dragIndex)
+                continue;
+
+            auto& x = chipX[static_cast<size_t>(order[static_cast<size_t>(i)])];
+            const float target = slotBounds(i).getX();
+            x += (target - x) * 0.35f;
+
+            if (std::abs(target - x) < 0.5f)
+                x = target;
+            else
+                moving = true;
+        }
+
+        if (! moving)
+            stopTimer();
+
+        repaint();
+    }
+
+    void ChainStrip::paintChip(juce::Graphics& g, int index)
+    {
+        const auto ink = findColour(CrushJointsLookAndFeel::inkColourId);
+        const auto accent = findColour(CrushJointsLookAndFeel::accentColourId);
+        const auto dim = findColour(CrushJointsLookAndFeel::dimColourId);
+        auto* lookAndFeel = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel());
+        const auto tokens = lookAndFeel != nullptr
+                                ? lookAndFeel->getTokens()
+                                : uiTokensForStyle(UiStyle::risograph);
+
+        const auto chip = chipBounds(index);
+        // The selection only matters for the arrow keys.
+        const bool selected = index == selectedIndex && hasKeyboardFocus(true);
+        const bool isDragged = index == dragIndex;
+
+        if (isDragged)
+        {
+            g.setColour(ink.withAlpha(0.25f));
+            g.fillRoundedRectangle(chip.translated(2.0f, 2.0f), tokens.pillRadius);
+        }
+
+        g.setColour(selected ? accent : (isDragged ? tokens.paper2 : tokens.paper));
+        g.fillRoundedRectangle(chip, tokens.pillRadius);
+        g.setColour(isDragged ? accent : ink);
+        g.drawRoundedRectangle(chip, tokens.pillRadius, tokens.borderWidth);
+
+        // Grip dots.
+        g.setColour(selected ? ink : dim);
+        for (int row = 0; row < 3; ++row)
+            for (int col = 0; col < 2; ++col)
+                g.fillEllipse(chip.getX() + 8.0f + static_cast<float>(col) * 3.0f,
+                              chip.getCentreY() - 5.0f + static_cast<float>(row) * 4.0f,
+                              1.5f, 1.5f);
+
+        g.setColour(ink);
+        g.setFont(uiLabelFont(10.5f));
+        g.drawText(juce::String(stageDisplayName(order[static_cast<size_t>(index)])).toUpperCase(),
+                   chip.reduced(14.0f, 0.0f), juce::Justification::centred, false);
+
+        if (selected)
+        {
+            juce::Path outline;
+            outline.addRoundedRectangle(chip.reduced(1.0f), tokens.pillRadius);
+            juce::Path dashed;
+            const float dashes[] = { 3.0f, 3.0f };
+            juce::PathStrokeType(1.5f).createDashedStroke(dashed, outline, dashes, 2);
+            g.setColour(ink);
+            g.fillPath(dashed);
+        }
+    }
+
     void ChainStrip::paint(juce::Graphics& g)
     {
         const auto paper = findColour(CrushJointsLookAndFeel::paperColourId);
-        const auto ink = findColour(CrushJointsLookAndFeel::inkColourId);
         const auto accent = findColour(CrushJointsLookAndFeel::accentColourId);
         const auto dim = findColour(CrushJointsLookAndFeel::dimColourId);
         auto* lookAndFeel = dynamic_cast<CrushJointsLookAndFeel*>(&getLookAndFeel());
@@ -92,63 +199,28 @@ namespace CrushJoints
         g.drawText("CHAIN", bounds.removeFromLeft(42),
                    juce::Justification::centredLeft, false);
 
-        for (int i = 0; i < kNumStages; ++i)
+        for (int i = 0; i < kNumStages - 1; ++i)
         {
-            const auto chip = chipBounds(i).toFloat();
-            // The selection only matters for the arrow keys.
-            const bool selected = i == selectedIndex && hasKeyboardFocus(true);
-            const bool isDragged = i == dragIndex;
-            const bool isDropTarget = i == dropIndex && dragIndex >= 0 && dragIndex != dropIndex;
+            const auto slot = slotBounds(i);
+            const auto from = slot.getRight() + 3.0f;
+            const auto to = slot.getRight() + kArrowWidth - 3.0f;
+            const auto y = slot.getCentreY();
 
-            g.setColour(selected ? accent : (isDragged ? tokens.paper2 : paper));
-            g.fillRoundedRectangle(chip, tokens.pillRadius);
-            g.setColour(isDropTarget ? accent : ink);
-            g.drawRoundedRectangle(chip, tokens.pillRadius,
-                                   isDropTarget ? 3.0f : tokens.borderWidth);
+            g.setColour(accent);
+            g.drawLine(from, y, to - 3.0f, y, 1.8f);
 
-            // Grip dots.
-            g.setColour(selected ? ink : dim);
-            for (int row = 0; row < 3; ++row)
-                for (int col = 0; col < 2; ++col)
-                    g.fillEllipse(chip.getX() + 8.0f + static_cast<float>(col) * 3.0f,
-                                  chip.getCentreY() - 5.0f + static_cast<float>(row) * 4.0f,
-                                  1.5f, 1.5f);
-
-            g.setColour(ink);
-            g.setFont(uiLabelFont(10.5f));
-            auto textArea = chip.toNearestInt().reduced(14, 0);
-            g.drawText(juce::String(stageDisplayName(order[static_cast<size_t>(i)])).toUpperCase(),
-                       textArea, juce::Justification::centred, false);
-
-            if (selected)
-            {
-                juce::Path outline;
-                outline.addRoundedRectangle(chip.reduced(1.0f), tokens.pillRadius);
-                juce::Path dashed;
-                const float dashes[] = { 3.0f, 3.0f };
-                juce::PathStrokeType(1.5f).createDashedStroke(dashed, outline, dashes, 2);
-                g.setColour(ink);
-                g.fillPath(dashed);
-            }
-
-            if (i < kNumStages - 1)
-            {
-                const auto from = chip.getRight() + 3.0f;
-                const auto to = static_cast<float>(chipBounds(i + 1).getX()) - 3.0f;
-                const auto y = chip.getCentreY();
-
-                g.setColour(accent);
-                g.drawLine(from, y, to - 3.0f, y, 1.8f);
-
-                juce::Path arrow;
-                arrow.addTriangle(to - 4.0f, y - 3.5f,
-                                  to, y,
-                                  to - 4.0f, y + 3.5f);
-                g.fillPath(arrow);
-            }
+            juce::Path arrow;
+            arrow.addTriangle(to - 4.0f, y - 3.5f,
+                              to, y,
+                              to - 4.0f, y + 3.5f);
+            g.fillPath(arrow);
         }
 
-        const auto master = chipBounds(kNumStages).toFloat();
+        for (int i = 0; i < kNumStages; ++i)
+            if (i != dragIndex)
+                paintChip(g, i);
+
+        const auto master = slotBounds(kNumStages);
         g.setColour(paper);
         g.fillRoundedRectangle(master, tokens.pillRadius);
         g.setColour(dim);
@@ -161,26 +233,29 @@ namespace CrushJoints
             g.fillPath(dashed);
         }
         g.setFont(uiLabelFont(10.5f));
-        g.drawText("MASTER", master.toNearestInt().reduced(14, 0),
+        g.drawText("MASTER", master.reduced(14.0f, 0.0f),
                    juce::Justification::centred, false);
 
         g.setColour(dim);
         g.setFont(uiLabelFont());
         g.drawText("DRAG TO REORDER", bounds.removeFromRight(110),
                    juce::Justification::centredRight, false);
+
+        // On top of everything it is moved over.
+        if (dragIndex >= 0)
+            paintChip(g, dragIndex);
     }
 
     void ChainStrip::mouseDown(const juce::MouseEvent& event)
     {
-        dragIndex = chipAt(event.getPosition());
-        dropIndex = dragIndex;
+        dragIndex = chipAt(event.position);
 
         if (dragIndex < 0)
             return;
 
-        if (dragIndex >= 0)
-            selectedIndex = dragIndex;
-
+        selectedIndex = dragIndex;
+        orderBeforeDrag = order;
+        dragOffset = event.position.x - chipBounds(dragIndex).getX();
         repaint();
     }
 
@@ -189,102 +264,90 @@ namespace CrushJoints
         if (dragIndex < 0)
             return;
 
-        const int target = chipAt(event.getPosition());
+        const auto stage = order[static_cast<size_t>(dragIndex)];
+        const float width = chipWidth(stage);
+        const float x = juce::jlimit(slotBounds(0).getX(),
+                                     slotBounds(kNumStages).getX() - kArrowWidth - width,
+                                     event.position.x - dragOffset);
+        chipX[static_cast<size_t>(stage)] = x;
 
-        if (target >= 0 && target < kNumStages)
+        // A neighbour changes sides once the chip covers half of it.
+        while (dragIndex > 0 && x < slotBounds(dragIndex - 1).getCentreX())
         {
-            dropIndex = target;
-            repaint();
+            moveChip(dragIndex, dragIndex - 1);
+            --dragIndex;
         }
+
+        while (dragIndex < kNumStages - 1 && x + width > slotBounds(dragIndex + 1).getCentreX())
+        {
+            moveChip(dragIndex, dragIndex + 1);
+            ++dragIndex;
+        }
+
+        selectedIndex = dragIndex;
+        settleChips();
+
+        // settleChips() may have put every chip in its place.
+        chipX[static_cast<size_t>(stage)] = x;
     }
 
     void ChainStrip::mouseUp(const juce::MouseEvent&)
     {
-        if (dragIndex >= 0 && dropIndex >= 0 && dropIndex < kNumStages && dragIndex != dropIndex)
-        {
-            ChainOrder reordered = order;
-            const auto moved = reordered[static_cast<size_t>(dragIndex)];
-
-            if (dropIndex < dragIndex)
-            {
-                for (int i = dragIndex; i > dropIndex; --i)
-                    reordered[static_cast<size_t>(i)] = reordered[static_cast<size_t>(i - 1)];
-            }
-            else
-            {
-                for (int i = dragIndex; i < dropIndex; ++i)
-                    reordered[static_cast<size_t>(i)] = reordered[static_cast<size_t>(i + 1)];
-            }
-
-            reordered[static_cast<size_t>(dropIndex)] = moved;
-
-            if (isValidChainOrder(reordered))
-            {
-                order = reordered;
-                updateAccessibilityDescription();
-
-                if (onOrderChanged != nullptr)
-                    onOrderChanged(order);
-            }
-        }
-
-        dragIndex = -1;
-        dropIndex = -1;
-        repaint();
-    }
-
-    void ChainStrip::mouseDoubleClick(const juce::MouseEvent& event)
-    {
-        if (chipAt(event.getPosition()) == kNumStages)
+        if (dragIndex < 0)
             return;
 
-        if (order != kDefaultChainOrder)
+        dragIndex = -1;
+        settleChips();
+
+        if (order != orderBeforeDrag)
         {
-            order = kDefaultChainOrder;
-            selectedIndex = 0;
             updateAccessibilityDescription();
 
             if (onOrderChanged != nullptr)
                 onOrderChanged(order);
-
-            repaint();
         }
+    }
+
+    void ChainStrip::mouseDoubleClick(const juce::MouseEvent&)
+    {
+        if (order == kDefaultChainOrder)
+            return;
+
+        dragIndex = -1;
+        order = kDefaultChainOrder;
+        orderBeforeDrag = order;
+        selectedIndex = 0;
+        updateAccessibilityDescription();
+        settleChips();
+
+        if (onOrderChanged != nullptr)
+            onOrderChanged(order);
+    }
+
+    void ChainStrip::moveChip(int from, int to)
+    {
+        const auto moved = order[static_cast<size_t>(from)];
+
+        for (int i = from; i != to; i += to > from ? 1 : -1)
+            order[static_cast<size_t>(i)] = order[static_cast<size_t>(i + (to > from ? 1 : -1))];
+
+        order[static_cast<size_t>(to)] = moved;
     }
 
     void ChainStrip::moveSelected(int delta)
     {
         const int target = juce::jlimit(0, kNumStages - 1, selectedIndex + delta);
 
-        if (target == selectedIndex)
+        if (target == selectedIndex || dragIndex >= 0)
             return;
 
-        ChainOrder reordered = order;
-        const auto moved = reordered[static_cast<size_t>(selectedIndex)];
-
-        if (target < selectedIndex)
-        {
-            for (int i = selectedIndex; i > target; --i)
-                reordered[static_cast<size_t>(i)] = reordered[static_cast<size_t>(i - 1)];
-        }
-        else
-        {
-            for (int i = selectedIndex; i < target; ++i)
-                reordered[static_cast<size_t>(i)] = reordered[static_cast<size_t>(i + 1)];
-        }
-
-        reordered[static_cast<size_t>(target)] = moved;
+        moveChip(selectedIndex, target);
         selectedIndex = target;
+        updateAccessibilityDescription();
+        settleChips();
 
-        if (isValidChainOrder(reordered))
-        {
-            order = reordered;
-            updateAccessibilityDescription();
-
-            if (onOrderChanged != nullptr)
-                onOrderChanged(order);
-        }
-
-        repaint();
+        if (onOrderChanged != nullptr)
+            onOrderChanged(order);
     }
 
     bool ChainStrip::keyPressed(const juce::KeyPress& key)
