@@ -107,6 +107,11 @@ namespace
             juce::NormalisableRange<float>(minimum, maximum, 0.01f), defaultValue,
             juce::AudioParameterFloatAttributes()
                 .withLabel(kind == ValueText::Kind::decibels ? "dB" : "")
+                .withStringFromValueFunction([](float value, int)
+                {
+                    // Rounding leaves tiny negative values, shown as "-0.00".
+                    return juce::String(std::abs(value) < 0.005f ? 0.0f : value, 2);
+                })
                 .withValueFromStringFunction([kind](const juce::String& text)
                 {
                     return ValueText::parse(text, kind);
