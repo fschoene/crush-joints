@@ -118,8 +118,15 @@ public:
         written. Overwrites a user preset with the same name. */
     int saveUserPreset(const juce::String& name);
 
-    /** Deletes a user preset. Factory presets cannot be deleted. */
+    /** Deletes a user preset. Factory presets cannot be deleted. The current
+        sound is kept, also when the deleted preset was selected. */
     bool deleteUserPreset(int programIndex);
+
+    /** Combined index of the user preset with this name, or -1. */
+    int findUserPreset(const juce::String& name) const;
+
+    /** True when the settings differ from the selected preset. */
+    bool isCurrentPresetEdited() const;
 
     bool isUserPreset(int programIndex) const;
     int getNumFactoryPresets() const;
@@ -212,6 +219,7 @@ private:
     {
         std::array<float, kNumParameters> values {};
         ChainOrder chainOrder = kDefaultChainOrder;
+        juce::String presetName;
     };
 
     ParameterSnapshot captureParameterSnapshot() const;
@@ -222,7 +230,20 @@ private:
     juce::String getCurrentUserPresetName() const;
     void reselectUserPreset(const juce::String& name);
 
-    void applyPreset(const CrushJoints::Preset& preset);
+    void loadProgram(int index, bool withGestures);
+    void applyPreset(const CrushJoints::Preset& preset, bool withGestures);
+
+    /** The preset as parameter values (0..1), in the order of parameterRefs
+        and rounded to the steps the parameters can hold. */
+    std::array<float, kNumParameters> toParameterValues(const CrushJoints::Preset& preset) const;
+
+    /** Sets a parameter if the value differs, optionally as a gesture so
+        hosts in touch or latch mode record it. */
+    static void writeParameter(juce::RangedAudioParameter& parameter, float normalised,
+                               bool withGesture);
+    int findProgram(const juce::String& name) const;
+    void notifyProgramChanged();
+    void notifyStateChanged();
     CrushJoints::Preset captureAsPreset(const juce::String& name) const;
 
     /** One consistent set of parameter values for a block. */

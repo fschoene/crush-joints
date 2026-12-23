@@ -770,7 +770,7 @@ void CrushJointsAudioProcessor::setUiStyle(CrushJoints::UiStyle style) noexcept
     const int value = static_cast<int>(style);
 
     if (uiStyle.exchange(value) != value)
-        sendChangeMessage();
+        notifyStateChanged();
 }
 
 ChainOrder CrushJointsAudioProcessor::getChainOrder() const noexcept
@@ -784,8 +784,8 @@ void CrushJointsAudioProcessor::setChainOrder(const ChainOrder& order)
     if (! isValidChainOrder(order))
         return;
 
-    chainOrderBits.store(encodeChainOrder(order));
-    sendChangeMessage();
+    if (chainOrderBits.exchange(encodeChainOrder(order)) != encodeChainOrder(order))
+        notifyStateChanged();
 }
 
 //==============================================================================
@@ -797,7 +797,7 @@ int CrushJointsAudioProcessor::getKnobDragMode() const noexcept
 void CrushJointsAudioProcessor::setKnobDragMode(int mode) noexcept
 {
     knobDragMode.store(juce::jlimit(0, 1, mode));
-    sendChangeMessage();
+    notifyStateChanged();
 }
 
 void CrushJointsAudioProcessor::startMidiLearn(const juce::String& parameterID)
@@ -860,13 +860,13 @@ void CrushJointsAudioProcessor::clearMidiMapping(const juce::String& parameterID
         midiCCForParameter[static_cast<size_t>(index)].store(-1);
     }
 
-    sendChangeMessage();
+    notifyStateChanged();
 }
 
 void CrushJointsAudioProcessor::clearAllMidiMappings()
 {
     resetMidiMappings();
-    sendChangeMessage();
+    notifyStateChanged();
 }
 
 void CrushJointsAudioProcessor::resetMidiMappings() noexcept
@@ -959,7 +959,7 @@ void CrushJointsAudioProcessor::timerCallback()
                 midiValue[static_cast<size_t>(i)].load());
 
     if (midiMappingChanged.exchange(false))
-        sendChangeMessage();
+        notifyStateChanged();
 }
 
 //==============================================================================
@@ -1023,15 +1023,35 @@ void CrushJointsAudioProcessor::setCurrentProgram(int index)
     if (index < 0 || index >= presets.getNumFactoryPresets())
         return;
 
-    selectProgram(index);
+    loadProgram(index, false);
 }
 
 void CrushJointsAudioProcessor::selectProgram(int index)
 {
+    loadProgram(index, true);
+}
+
+void CrushJointsAudioProcessor::notifyProgramChanged()
+{
+    updateHostDisplay(ChangeDetails().withProgramChanged(true)
+                                     .withNonParameterStateChanged(true));
+    sendChangeMessage();
+}
+
+void CrushJointsAudioProcessor::notifyStateChanged()
+{
+    // Chain order, locks, MIDI mappings, A/B and editor settings are saved
+    // with the project, so the host has to know that it changed.
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+    sendChangeMessage();
+}
+
+void CrushJointsAudioProcessor::loadProgram(int index, bool withGestures)
+{
     if (index < 0 || index >= getNumUiPrograms())
         return;
 
-    applyPreset(presets.getPreset(index));
+    applyPreset(presets.getPreset(index), withGestures);
     currentProgram.store(index);
 
     if (index < presets.getNumFactoryPresets())
@@ -1039,8 +1059,7 @@ void CrushJointsAudioProcessor::selectProgram(int index)
 
     storeCurrentParametersInSlot(getActiveABSlot());
 
-    updateHostDisplay();
-    sendChangeMessage();
+    notifyProgramChanged();
 }
 
 const juce::String CrushJointsAudioProcessor::getProgramName(int index)
@@ -1049,6 +1068,36 @@ const juce::String CrushJointsAudioProcessor::getProgramName(int index)
         return presets.getPreset(index).name;
 
     return "Default";
+}
+
+int CrushJointsAudioProcessor::findUserPreset(const juce::String& name) const
+{
+    return presets.findUserPreset(name);
+}
+
+int CrushJointsAudioProcessor::findProgram(const juce::String& name) const
+{
+    if (name.isEmpty())
+        return -1;
+
+    for (int i = 0; i < presets.getNumFactoryPresets(); ++i)
+        if (presets.getPreset(i).name == name)
+            return i;
+
+    return presets.findUserPreset(name);
+}
+
+bool CrushJointsAudioProcessor::isCurrentPresetEdited() const
+{
+    const auto preset = presets.getPreset(getCurrentUiProgram());
+    const auto values = toParameterValues(preset);
+
+    for (int i = 0; i < kNumParameters; ++i)
+        if (std::abs(parameterRefs[static_cast<size_t>(i)]->getValue()
+                     - values[static_cast<size_t>(i)]) > 1.0e-4f)
+            return true;
+
+    return getChainOrder() != preset.chainOrder;
 }
 
 juce::String CrushJointsAudioProcessor::getCurrentUserPresetName() const
@@ -1070,8 +1119,7 @@ void CrushJointsAudioProcessor::reselectUserPreset(const juce::String& name)
     if (index >= 0)
         currentProgram.store(index);
     else
-        currentProgram.store(juce::jlimit(0, juce::jmax(0, getNumUiPrograms() - 1),
-                                          currentProgram.load()));
+        currentProgram.store(getCurrentProgram());
 }
 
 void CrushJointsAudioProcessor::reloadUserPresets()
@@ -1129,8 +1177,7 @@ void CrushJointsAudioProcessor::changeProgramName(int index, const juce::String&
 
     reselectUserPreset(currentName);
 
-    updateHostDisplay();
-    sendChangeMessage();
+    notifyProgramChanged();
 }
 
 //==============================================================================
@@ -1149,8 +1196,7 @@ int CrushJointsAudioProcessor::saveUserPreset(const juce::String& name)
     currentProgram.store(index);
     storeCurrentParametersInSlot(getActiveABSlot());
 
-    updateHostDisplay();
-    sendChangeMessage();
+    notifyProgramChanged();
     return index;
 }
 
@@ -1168,14 +1214,9 @@ bool CrushJointsAudioProcessor::deleteUserPreset(int programIndex)
 
     if (wasCurrent)
     {
-        const int fallback = juce::jlimit(0, juce::jmax(0, getNumUiPrograms() - 1),
-                                          programIndex > 0 ? programIndex - 1 : 0);
-        currentProgram.store(fallback);
-
-        if (fallback < presets.getNumFactoryPresets())
-            hostProgram.store(fallback);
-
-        applyPreset(presets.getPreset(fallback));
+        // Only the selection moves. Loading another preset here would throw
+        // away the current sound.
+        currentProgram.store(getCurrentProgram());
         storeCurrentParametersInSlot(getActiveABSlot());
     }
     else
@@ -1183,8 +1224,7 @@ bool CrushJointsAudioProcessor::deleteUserPreset(int programIndex)
         reselectUserPreset(currentName);
     }
 
-    updateHostDisplay();
-    sendChangeMessage();
+    notifyProgramChanged();
     return true;
 }
 
@@ -1215,7 +1255,13 @@ void CrushJointsAudioProcessor::setActiveABSlot(int slot)
     }
 
     applyParameterSnapshot(snapshotToApply);
-    sendChangeMessage();
+
+    // Show the preset this slot came from. The host's program stays as it is:
+    // changing it could make the host load that preset over the slot's edits.
+    if (const int program = findProgram(snapshotToApply.presetName); program >= 0)
+        currentProgram.store(program);
+
+    notifyStateChanged();
 }
 
 void CrushJointsAudioProcessor::copyActiveABToInactive()
@@ -1226,7 +1272,7 @@ void CrushJointsAudioProcessor::copyActiveABToInactive()
         abSlots[1 - activeABSlot] = abSlots[activeABSlot];
     }
 
-    sendChangeMessage();
+    notifyStateChanged();
 }
 
 bool CrushJointsAudioProcessor::isParameterLocked(int index) const
@@ -1242,11 +1288,13 @@ void CrushJointsAudioProcessor::setParameterLocked(int index, bool locked)
     if (index < 0 || index >= numLockableParameters)
         return;
 
-    parameterLocks[static_cast<size_t>(index)].store(locked);
+    if (parameterLocks[static_cast<size_t>(index)].exchange(locked) != locked)
+        notifyStateChanged();
 }
 
 void CrushJointsAudioProcessor::randomizeUnlockedParameters()
 {
+    const ScopedBulkChange bulkChange(*this);
     juce::Random random;
 
     auto randomBetween = [&random](float low, float high)
@@ -1257,7 +1305,7 @@ void CrushJointsAudioProcessor::randomizeUnlockedParameters()
     auto write = [this](int index, juce::RangedAudioParameter* parameter, float normalised)
     {
         if (! isParameterLocked(index))
-            parameter->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, normalised));
+            writeParameter(*parameter, normalised, true);
     };
 
     if (yoloRandomize.load())
@@ -1388,7 +1436,7 @@ bool CrushJointsAudioProcessor::isYoloRandomizeEnabled() const noexcept
 void CrushJointsAudioProcessor::setYoloRandomizeEnabled(bool enabled) noexcept
 {
     yoloRandomize.store(enabled);
-    sendChangeMessage();
+    notifyStateChanged();
 }
 
 //==============================================================================
@@ -1397,6 +1445,7 @@ CrushJointsAudioProcessor::ParameterSnapshot CrushJointsAudioProcessor::captureP
 {
     ParameterSnapshot snapshot {};
     snapshot.chainOrder = getChainOrder();
+    snapshot.presetName = presets.getPreset(getCurrentUiProgram()).name;
 
     for (int i = 0; i < kNumParameters; ++i)
         snapshot.values[static_cast<size_t>(i)] = parameterRefs[static_cast<size_t>(i)]->getValue();
@@ -1409,8 +1458,8 @@ void CrushJointsAudioProcessor::applyParameterSnapshot(const ParameterSnapshot& 
     const ScopedBulkChange bulkChange(*this);
 
     for (int i = 0; i < kNumParameters; ++i)
-        parameterRefs[static_cast<size_t>(i)]->setValueNotifyingHost(
-            juce::jlimit(0.0f, 1.0f, snapshot.values[static_cast<size_t>(i)]));
+        writeParameter(*parameterRefs[static_cast<size_t>(i)],
+                       snapshot.values[static_cast<size_t>(i)], true);
 
     setChainOrder(snapshot.chainOrder);
 }
@@ -1429,24 +1478,53 @@ void CrushJointsAudioProcessor::initialiseABState()
     activeABSlot = 0;
 }
 
-void CrushJointsAudioProcessor::applyPreset(const CrushJoints::Preset& preset)
+void CrushJointsAudioProcessor::writeParameter(juce::RangedAudioParameter& parameter,
+                                               float normalised, bool withGesture)
+{
+    const float value = juce::jlimit(0.0f, 1.0f, normalised);
+
+    if (juce::exactlyEqual(parameter.getValue(), value))
+        return;
+
+    if (withGesture)
+        parameter.beginChangeGesture();
+
+    parameter.setValueNotifyingHost(value);
+
+    if (withGesture)
+        parameter.endChangeGesture();
+}
+
+std::array<float, CrushJointsAudioProcessor::kNumParameters>
+CrushJointsAudioProcessor::toParameterValues(const CrushJoints::Preset& preset) const
+{
+    const auto onOff = [](bool on) { return on ? 1.0f : 0.0f; };
+
+    std::array<float, kNumParameters> values {
+        preset.tube, preset.mech, onOff(preset.tubeOn),
+        preset.cutoff, preset.res, onOff(preset.lpfOn),
+        preset.amount, onOff(preset.phat), onOff(preset.compOn),
+        preset.volume, preset.mix, onOff(preset.masterOn),
+        preset.inputTrim, onOff(preset.gainMatch)
+    };
+
+    for (int i = 0; i < kNumParameters; ++i)
+        values[static_cast<size_t>(i)] =
+            parameterRefs[static_cast<size_t>(i)]->convertTo0to1(values[static_cast<size_t>(i)]);
+
+    return values;
+}
+
+void CrushJointsAudioProcessor::applyPreset(const CrushJoints::Preset& preset, bool withGestures)
 {
     const ScopedBulkChange bulkChange(*this);
 
-    *tubeParam     = preset.tube;
-    *mechParam     = preset.mech;
-    *tubeOnParam   = preset.tubeOn ? 1 : 0;
-    *cutoffParam   = preset.cutoff;
-    *resParam      = preset.res;
-    *lpfOnParam    = preset.lpfOn ? 1 : 0;
-    *amountParam   = preset.amount;
-    *phatParam     = preset.phat ? 1 : 0;
-    *compOnParam   = preset.compOn ? 1 : 0;
-    *volumeParam   = preset.volume;
-    *mixParam      = preset.mix;
-    *masterOnParam = preset.masterOn ? 1 : 0;
-    *inputTrimParam = preset.inputTrim;
-    *gainMatchParam = preset.gainMatch ? 1 : 0;
+    const auto values = toParameterValues(preset);
+
+    for (int i = 0; i < kNumParameters; ++i)
+        writeParameter(*parameterRefs[static_cast<size_t>(i)],
+                       values[static_cast<size_t>(i)], withGestures);
+
     setChainOrder(preset.chainOrder);
 }
 
@@ -1478,6 +1556,7 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty("currentProgram", currentProgram.load(), nullptr);
+    state.setProperty("presetName", presets.getPreset(getCurrentUiProgram()).name, nullptr);
     state.setProperty("knobDragMode", knobDragMode.load(), nullptr);
     state.setProperty("yoloRandomize", yoloRandomize.load() ? 1 : 0, nullptr);
     state.setProperty("uiStyle", uiStyle.load(), nullptr);
@@ -1500,6 +1579,9 @@ void CrushJointsAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
             abState.setProperty("b_" + id,
                                 static_cast<double>(abSlots[1].values[static_cast<size_t>(i)]), nullptr);
         }
+
+        abState.setProperty("presetA", abSlots[0].presetName, nullptr);
+        abState.setProperty("presetB", abSlots[1].presetName, nullptr);
 
         for (int i = 0; i < kNumStages; ++i)
         {
@@ -1576,6 +1658,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     const ScopedBulkChange bulkChange(*this);
 
     currentProgram.store(static_cast<int>(state.getProperty("currentProgram", 0)));
+    const auto restoredPresetName = state.getProperty("presetName").toString();
     knobDragMode.store(juce::jlimit(0, 1, static_cast<int>(state.getProperty("knobDragMode", 0))));
     yoloRandomize.store(static_cast<int>(state.getProperty("yoloRandomize", 0)) != 0);
     uiStyle.store(juce::jlimit(0, 1, static_cast<int>(state.getProperty("uiStyle", 0))));
@@ -1590,6 +1673,7 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
     // Keep APVTS.state limited to parameter data; program, A/B, lock, MIDI and
     // editor state are re-attached on every save.
     state.removeProperty("currentProgram", nullptr);
+    state.removeProperty("presetName", nullptr);
     state.removeProperty("knobDragMode", nullptr);
     state.removeProperty("yoloRandomize", nullptr);
     state.removeProperty("uiStyle", nullptr);
@@ -1757,6 +1841,19 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
                 }
             }
 
+            // A damaged project must not put NaN into a parameter.
+            for (auto& slot : abSlots)
+                for (int i = 0; i < kNumParameters; ++i)
+                {
+                    auto& value = slot.values[static_cast<size_t>(i)];
+                    value = std::isfinite(value)
+                                ? juce::jlimit(0.0f, 1.0f, value)
+                                : parameterRefs[static_cast<size_t>(i)]->getValue();
+                }
+
+            abSlots[0].presetName = abState.getProperty("presetA").toString();
+            abSlots[1].presetName = abState.getProperty("presetB").toString();
+
             for (int i = 0; i < kNumStages; ++i)
             {
                 const auto index = juce::String(i);
@@ -1797,8 +1894,18 @@ void CrushJointsAudioProcessor::setStateInformation(const void* data, int sizeIn
             lockState.isValid() && static_cast<bool>(lockState.getProperty(propertyName, false)));
     }
 
-    currentProgram.store(juce::jlimit(0, juce::jmax(0, getNumUiPrograms() - 1),
-                                      currentProgram.load()));
+    if (restoredPresetName.isNotEmpty())
+    {
+        // The library may have changed since the project was saved, or be a
+        // different one on this computer. Never show another preset's name.
+        const int program = findProgram(restoredPresetName);
+        currentProgram.store(program >= 0 ? program : getCurrentProgram());
+    }
+    else
+    {
+        currentProgram.store(juce::jlimit(0, juce::jmax(0, getNumUiPrograms() - 1),
+                                          currentProgram.load()));
+    }
 
     // The host already owns the state it just restored. Notifying it here can
     // make it re-read parameters from the edit controller before that

@@ -1519,10 +1519,11 @@ namespace
                   "delete leaves the host program count unchanged");
             check(processor.getNumUiPrograms() == 32,
                   "delete restores the editor factory count");
-            check(processor.getCurrentUiProgram() == 31,
-                  "delete falls back to the previous program");
-            check(processor.getCurrentProgram() == 31,
-                  "delete falls back to the previous host program");
+            check(processor.getCurrentUiProgram() == 3 && processor.getCurrentProgram() == 3,
+                  "delete selects the last factory program");
+            checkClose(getValue(processor, "tube"), userTube, 1.0e-4f,
+                       "delete keeps the current sound");
+            check(processor.isCurrentPresetEdited(), "the kept sound is marked as edited");
         }
 
         tempFile.deleteFile();
@@ -1734,6 +1735,107 @@ namespace
             step = juce::jmax(step, std::abs(samples[i] - samples[i - 1]));
 
         return step;
+    }
+
+    void testPresetSelectionAndState()
+    {
+        const auto tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                  .getNonexistentChildFile("CrushJointsSelectionPresets", ".xml");
+        const auto otherFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                   .getNonexistentChildFile("CrushJointsOtherPresets", ".xml");
+
+        // Counts what the host is told.
+        struct HostListener : juce::AudioProcessorListener
+        {
+            void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override { ++changes; }
+            void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails& details) override
+            {
+                dirty += details.nonParameterStateChanged ? 1 : 0;
+                program += details.programChanged ? 1 : 0;
+                other += details.latencyChanged || details.parameterInfoChanged ? 1 : 0;
+            }
+            void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, int) override { ++gestures; }
+            void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override { --gestures; ++finished; }
+
+            int changes = 0, dirty = 0, program = 0, other = 0, gestures = 0, finished = 0;
+        };
+
+        {
+            CrushJointsAudioProcessor processor(tempFile);
+            HostListener host;
+            processor.addListener(&host);
+
+            // A/B slots remember their preset.
+            processor.selectProgram(13);
+            check(host.program == 1 && host.other == 0, "loading a preset only reports a program change");
+            check(host.changes > 0 && host.finished == host.changes && host.gestures == 0,
+                  "every preset change is a complete gesture");
+            check(! processor.isCurrentPresetEdited(), "a loaded preset is not edited");
+            processor.setActiveABSlot(1);
+            processor.selectProgram(20);
+            processor.setActiveABSlot(0);
+            check(processor.getCurrentUiProgram() == 13, "slot A shows its own preset");
+            setValue(processor, "tube", 0.123f);
+            check(processor.isCurrentPresetEdited(), "a changed knob marks the preset as edited");
+            processor.setActiveABSlot(1);
+            check(processor.getCurrentUiProgram() == 20 && ! processor.isCurrentPresetEdited(),
+                  "slot B shows its own preset");
+
+            // Host-driven program changes must not open gestures.
+            const int gesturesBefore = host.finished;
+            processor.setCurrentProgram(2);
+            check(host.finished == gesturesBefore, "a host program change opens no gestures");
+
+            // Settings outside the parameters mark the project as changed.
+            auto expectDirty = [&host](const juce::String& what, const std::function<void()>& change)
+            {
+                const int before = host.dirty;
+                change();
+                check(host.dirty > before, what + " marks the project as changed");
+            };
+
+            expectDirty("chain order", [&] { processor.setChainOrder({ Stage::tube, Stage::mech, Stage::filter, Stage::compressor }); });
+            expectDirty("a lock", [&] { processor.setParameterLocked(0, true); });
+            expectDirty("the knob mode", [&] { processor.setKnobDragMode(1); });
+            expectDirty("the skin", [&] { processor.setUiStyle(CrushJoints::UiStyle::duotone); });
+            expectDirty("YOLO mode", [&] { processor.setYoloRandomizeEnabled(true); });
+            expectDirty("A/B copy", [&] { processor.copyActiveABToInactive(); });
+            expectDirty("clearing MIDI", [&] { processor.clearAllMidiMappings(); });
+
+            // The selected user preset is restored by name.
+            check(processor.saveUserPreset("First") == 32, "first preset");
+            setValue(processor, "tube", 0.77f);
+            check(processor.saveUserPreset("Second") == 33, "second preset");
+            juce::MemoryBlock state;
+            processor.getStateInformation(state);
+            check(processor.deleteUserPreset(processor.findUserPreset("First")), "first is deleted");
+            processor.selectProgram(0);
+            processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+            check(processor.getProgramName(processor.getCurrentUiProgram()) == "Second",
+                  "the project finds its preset by name");
+
+            CrushJointsAudioProcessor elsewhere(otherFile);
+            elsewhere.saveUserPreset("Unrelated A");
+            elsewhere.saveUserPreset("Unrelated B");
+            elsewhere.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+            check(! elsewhere.isUserPreset(elsewhere.getCurrentUiProgram()),
+                  "a missing preset is not replaced by another user preset");
+            checkClose(getValue(elsewhere, "tube"), 0.77f, 1.0e-4f, "the sound is restored anyway");
+
+            // NaN in a damaged A/B slot is dropped.
+            auto xml = juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()));
+            xml->getChildByName("AB")->setAttribute("a_tube", "nan");
+            juce::MemoryBlock damaged;
+            juce::AudioProcessor::copyXmlToBinary(*xml, damaged);
+            processor.setStateInformation(damaged.getData(), static_cast<int>(damaged.getSize()));
+            processor.setActiveABSlot(1 - processor.getActiveABSlot());
+            processor.setActiveABSlot(0);
+            check(std::isfinite(getValue(processor, "tube")), "NaN in an A/B slot is dropped");
+            processor.removeListener(&host);
+        }
+
+        tempFile.deleteFile();
+        otherFile.deleteFile();
     }
 
     void testBypassAndReset()
@@ -1975,6 +2077,7 @@ int main()
     testSharedPresetLibrary();
     testFavouritesFromProcessor();
     testPresetBrowser();
+    testPresetSelectionAndState();
     testBypassAndReset();
     testBlockSizeIndependence();
     testMidiControl();
